@@ -75,10 +75,9 @@ public unsafe class PropSpawner : IDisposable
             obj->SetRotation(prop.Rotation);
             obj->Scale = prop.Scale;
 
-            // Type "PNJ à qui on parle" + nom (pour que le curseur puisse le cibler).
+            // Type "PNJ à qui on parle" (pour que le curseur puisse le cibler).
             obj->ObjectKind = ObjectKind.EventNpc;
             obj->TargetableStatus = (ObjectTargetableFlags)1;
-            ((GameObject*)obj)->CalculateAndSetName((ushort)index);
 
             // Modèle choisi.
             var chara = (Character*)obj;
