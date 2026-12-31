@@ -1,5 +1,8 @@
 using System;
 using System.Numerics;
+using Dalamud.Interface;
+using Dalamud.Interface.Components;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
@@ -9,6 +12,11 @@ namespace PropTalk.Windows;
 
 public class MainWindow : Window, IDisposable
 {
+    private static readonly Vector4 Accent = new(0.47f, 0.78f, 1f, 1f);
+    private static readonly Vector4 Muted = new(0.62f, 0.62f, 0.66f, 1f);
+    private static readonly Vector4 Danger = new(0.92f, 0.38f, 0.38f, 1f);
+    private static readonly Vector4 Good = new(0.46f, 0.82f, 0.46f, 1f);
+
     private readonly Configuration config;
     private readonly PropManager manager;
     private readonly DialogueBubble bubble;
@@ -20,7 +28,7 @@ public class MainWindow : Window, IDisposable
     private readonly Func<Guid, bool> gizmoActive;
 
     public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary, Action<PlacedProp> startPick, Action<PlacedProp> toggleGizmo, Func<Guid, bool> gizmoActive)
-        : base("PropTalk — objets interactifs###proptalk-main")
+        : base("PropTalk###proptalk-main")
     {
         this.config = config;
         this.manager = manager;
@@ -33,50 +41,116 @@ public class MainWindow : Window, IDisposable
         this.gizmoActive = gizmoActive;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(440, 320),
-            MaximumSize = new Vector2(900, 1200),
+            MinimumSize = new Vector2(430, 340),
+            MaximumSize = new Vector2(900, 1400),
         };
     }
 
+    // ---------- petits helpers d'UI ----------
+
+    private static void Icon(FontAwesomeIcon icon, Vector4? color = null)
+    {
+        using var _ = ImRaii.PushColor(ImGuiCol.Text, color ?? Accent, color.HasValue);
+        using var f = ImRaii.PushFont(Plugin.PluginInterface.UiBuilder.IconFont);
+        ImGui.TextUnformatted(icon.ToIconString());
+    }
+
+    private static void SectionHeader(FontAwesomeIcon icon, string title)
+    {
+        ImGui.Spacing();
+        Icon(icon, Accent);
+        ImGui.SameLine(0, 6);
+        using (ImRaii.PushColor(ImGuiCol.Text, Accent))
+            ImGui.TextUnformatted(title);
+        ImGui.Separator();
+    }
+
+    private static bool IconButton(FontAwesomeIcon icon, string tooltip)
+    {
+        var clicked = ImGuiComponents.IconButton(icon);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+        return clicked;
+    }
+
+    // ---------- fenêtre ----------
+
     public override void Draw()
     {
-        if (ImGui.Button("Poser un objet ici"))
+        // En-tête.
+        Icon(FontAwesomeIcon.Comments, Accent);
+        ImGui.SameLine(0, 6);
+        ImGui.TextUnformatted("PropTalk");
+        ImGui.SameLine();
+        using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+        {
+            var count = $"{config.Props.Count} objet{(config.Props.Count > 1 ? "s" : "")}";
+            ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(count).X);
+            ImGui.TextUnformatted(count);
+        }
+
+        ImGui.Spacing();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, "Poser un objet ici"))
             PlaceAtPlayer();
         ImGui.SameLine();
-        ImGui.TextDisabled("(crée un objet à ta position actuelle)");
+        using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+            ImGui.TextUnformatted("à ta position actuelle");
 
         ImGui.Separator();
 
         if (config.Props.Count == 0)
         {
-            ImGui.TextWrapped("Aucun objet pour l'instant. Place-toi où tu veux et clique \"Poser un objet ici\".");
+            ImGui.Spacing();
+            using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+            {
+                Icon(FontAwesomeIcon.InfoCircle, Muted);
+                ImGui.SameLine(0, 6);
+                ImGui.TextWrapped("Aucun objet. Place-toi où tu veux et clique « Poser un objet ici ».");
+            }
             return;
         }
 
+        using var scroll = ImRaii.Child("##proplist", new Vector2(0, 0), false);
         for (var i = 0; i < config.Props.Count; i++)
         {
             var prop = config.Props[i];
-            ImGui.PushID(prop.Id.ToString());
+            using var id = ImRaii.PushId(prop.Id.ToString());
 
-            if (ImGui.CollapsingHeader($"{prop.Name}###hdr"))
+            var typeIcon = prop.Kind == PropKind.Creature ? FontAwesomeIcon.User : FontAwesomeIcon.Cube;
+            var header = ImGui.CollapsingHeader($"     {prop.Name}###hdr");
+
+            // Icône de type dessinée par-dessus le début du header.
+            var min = ImGui.GetItemRectMin();
+            var dl = ImGui.GetWindowDrawList();
+            using (ImRaii.PushFont(Plugin.PluginInterface.UiBuilder.IconFont))
+                dl.AddText(new Vector2(min.X + ImGui.GetFrameHeight() + 2, min.Y + ImGui.GetStyle().FramePadding.Y),
+                    ImGui.GetColorU32(Accent), typeIcon.ToIconString());
+
+            if (header)
             {
+                using var indent = ImRaii.PushIndent(6f);
                 DrawPropEditor(prop);
+                ImGui.Spacing();
             }
-
-            ImGui.PopID();
         }
     }
 
     private void DrawPropEditor(PlacedProp prop)
     {
         var dirty = false;
+        var live = false;
+
+        var full = ImGui.GetContentRegionAvail().X;
+
+        // ----- Identité / modèle -----
+        SectionHeader(FontAwesomeIcon.Cube, "Modèle");
 
         var name = prop.Name;
-        if (ImGui.InputText("Nom", ref name, 64)) { prop.Name = name; dirty = true; }
+        ImGui.SetNextItemWidth(full);
+        if (ImGui.InputTextWithHint("##name", "Nom de l'objet", ref name, 64)) { prop.Name = name; dirty = true; }
 
-        // Type d'objet.
         var kind = (int)prop.Kind;
-        if (ImGui.Combo("Type", ref kind, "Créature (ModelChara)\0Objet de décor (.mdl)\0"))
+        ImGui.SetNextItemWidth(full);
+        if (ImGui.Combo("##type", ref kind, "Créature (ModelChara)\0Objet de décor (.mdl)\0"))
         {
             prop.Kind = (PropKind)kind; dirty = true;
         }
@@ -84,56 +158,34 @@ public class MainWindow : Window, IDisposable
         if (prop.Kind == PropKind.Creature)
         {
             var model = prop.ModelCharaId;
-            if (ImGui.InputInt("Modèle (ModelChara id)", ref model)) { prop.ModelCharaId = Math.Max(0, model); dirty = true; }
-            ImGui.TextDisabled("Id d'un modèle de créature/PNJ. Trouve-le via Brio. 0 = invisible.");
+            ImGui.SetNextItemWidth(full);
+            if (ImGui.InputInt("##modelchara", ref model)) { prop.ModelCharaId = Math.Max(0, model); dirty = true; }
+            using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+                ImGui.TextUnformatted("Id ModelChara (via Brio). 0 = invisible.");
         }
         else
         {
             var path = prop.ModelPath;
-            if (ImGui.InputText("Chemin .mdl", ref path, 260)) { prop.ModelPath = path; dirty = true; }
-            if (ImGui.Button("Bibliothèque")) openLibrary(prop);
+            ImGui.SetNextItemWidth(full - (ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X) * 2);
+            if (ImGui.InputTextWithHint("##path", "chemin .mdl du jeu", ref path, 260)) { prop.ModelPath = path; dirty = true; }
             ImGui.SameLine();
-            if (ImGui.Button("Pipette")) startPick(prop);
+            if (IconButton(FontAwesomeIcon.BookOpen, "Bibliothèque d'objets")) openLibrary(prop);
             ImGui.SameLine();
-            ImGui.TextDisabled("ou colle un chemin .mdl");
+            if (IconButton(FontAwesomeIcon.EyeDropper, "Pipette : viser un décor dans le monde")) startPick(prop);
         }
 
-        // ---- Outil de positionnement live (s'applique en direct dans le monde) ----
-        var live = false;
+        // ----- Transform -----
+        SectionHeader(FontAwesomeIcon.ArrowsAlt, "Position & orientation");
 
-        ImGui.Separator();
         var gizmoOn = gizmoActive(prop.Id);
-        if (gizmoOn)
+        using (ImRaii.PushColor(ImGuiCol.Button, Accent, gizmoOn))
+        using (ImRaii.PushColor(ImGuiCol.Text, new Vector4(0.08f, 0.1f, 0.12f, 1f), gizmoOn))
         {
-            if (ImGui.Button("Gizmo 3D : actif — cliquer pour fermer")) toggleGizmo(prop);
-            ImGui.TextDisabled("Attrape une flèche (X/Y/Z) dans le monde. Clic droit/Échap pour fermer.");
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.VectorSquare, gizmoOn ? "Gizmo actif — fermer" : "Gizmo dans le monde"))
+                toggleGizmo(prop);
         }
-        else
-        {
-            if (ImGui.Button("Gizmo 3D (poignées dans le monde)")) toggleGizmo(prop);
-        }
-
-        ImGui.Text("Position (live)");
-
-        // X / Y / Z en glisser-déposer. Y = hauteur.
-        var pos = new Vector3(prop.PosX, prop.PosY, prop.PosZ);
-        if (ImGui.DragFloat3("X / Y / Z", ref pos, 0.02f))
-        {
-            prop.PosX = pos.X; prop.PosY = pos.Y; prop.PosZ = pos.Z; live = true;
-        }
-
-        // Flèches de nudge par axe (pas de 0.1).
-        var dx = AxisNudge("X"); if (dx != 0) { prop.PosX += dx; live = true; }
-        ImGui.SameLine(); var dy = AxisNudge("Y"); if (dy != 0) { prop.PosY += dy; live = true; }
-        ImGui.SameLine(); var dz = AxisNudge("Z"); if (dz != 0) { prop.PosZ += dz; live = true; }
-
-        var rot = prop.Rotation;
-        if (ImGui.SliderAngle("Rotation", ref rot)) { prop.Rotation = rot; live = true; }
-
-        var scale = prop.Scale;
-        if (ImGui.SliderFloat("Échelle", ref scale, 0.1f, 5f)) { prop.Scale = scale; live = true; }
-
-        if (ImGui.Button("Replacer ici"))
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Crosshairs, "Replacer ici"))
         {
             var p = objectTable.LocalPlayer;
             if (p != null)
@@ -141,43 +193,77 @@ public class MainWindow : Window, IDisposable
                 prop.Position = p.Position;
                 prop.Rotation = p.Rotation;
                 prop.Territory = clientState.TerritoryType;
-                live = true;
-                dirty = true; // la zone a pu changer -> respawn géré par le bouton Appliquer
+                live = true; dirty = true;
             }
         }
+
+        var pos = new Vector3(prop.PosX, prop.PosY, prop.PosZ);
+        ImGui.SetNextItemWidth(full);
+        if (ImGui.DragFloat3("##xyz", ref pos, 0.02f, 0, 0, "%.2f"))
+        {
+            prop.PosX = pos.X; prop.PosY = pos.Y; prop.PosZ = pos.Z; live = true;
+        }
+
+        var dx = AxisNudge("X"); if (dx != 0) { prop.PosX += dx; live = true; }
+        ImGui.SameLine(); var dy = AxisNudge("Y"); if (dy != 0) { prop.PosY += dy; live = true; }
+        ImGui.SameLine(); var dz = AxisNudge("Z"); if (dz != 0) { prop.PosZ += dz; live = true; }
         ImGui.SameLine();
-        ImGui.TextDisabled($"zone {prop.Territory}");
+        using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+            ImGui.TextUnformatted("nudge ±0,1");
+
+        var rot = prop.Rotation;
+        ImGui.SetNextItemWidth(full);
+        if (ImGui.SliderAngle("##rot", ref rot)) { prop.Rotation = rot; live = true; }
+        using (ImRaii.PushColor(ImGuiCol.Text, Muted)) ImGui.TextUnformatted("Rotation");
+
+        var scale = prop.Scale;
+        ImGui.SetNextItemWidth(full);
+        if (ImGui.SliderFloat("##scale", ref scale, 0.1f, 5f, "×%.2f")) { prop.Scale = scale; live = true; }
+        using (ImRaii.PushColor(ImGuiCol.Text, Muted)) ImGui.TextUnformatted("Échelle");
+
+        // ----- Dialogue -----
+        SectionHeader(FontAwesomeIcon.Comment, "Dialogue");
+
+        for (var j = 0; j < prop.Pages.Count; j++)
+        {
+            using var pid = ImRaii.PushId(j);
+            using (ImRaii.PushColor(ImGuiCol.Text, Muted))
+                ImGui.TextUnformatted($"Page {j + 1}");
+            ImGui.SameLine();
+            if (IconButton(FontAwesomeIcon.Trash, "Supprimer cette page"))
+            {
+                prop.Pages.RemoveAt(j); dirty = true; break;
+            }
+
+            var txt = prop.Pages[j];
+            if (ImGui.InputTextMultiline("##page", ref txt, 1000, new Vector2(full, 56)))
+            {
+                prop.Pages[j] = txt; dirty = true;
+            }
+        }
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, "Ajouter une page")) { prop.Pages.Add(""); dirty = true; }
+
+        // ----- Actions -----
+        ImGui.Spacing();
+        ImGui.Separator();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Play, "Tester la bulle")) bubble.Open(prop);
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Sync, "Appliquer / respawn")) manager.Refresh(prop);
+        ImGui.SameLine();
+        using (ImRaii.PushColor(ImGuiCol.Text, Danger))
+        {
+            if (IconButton(FontAwesomeIcon.Trash, "Supprimer l'objet"))
+            {
+                manager.Remove(prop);
+                return;
+            }
+        }
 
         if (live)
         {
             manager.UpdateTransform(prop);
             config.Save();
         }
-
-        ImGui.Spacing();
-        ImGui.Text("Pages de dialogue :");
-        for (var j = 0; j < prop.Pages.Count; j++)
-        {
-            ImGui.PushID(j);
-            var txt = prop.Pages[j];
-            if (ImGui.InputTextMultiline($"##page{j}", ref txt, 1000, new Vector2(-60, 60)))
-            {
-                prop.Pages[j] = txt; dirty = true;
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("X")) { prop.Pages.RemoveAt(j); dirty = true; ImGui.PopID(); break; }
-            ImGui.PopID();
-        }
-        if (ImGui.Button("+ Ajouter une page")) { prop.Pages.Add(""); dirty = true; }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        if (ImGui.Button("Tester la bulle")) bubble.Open(prop);
-        ImGui.SameLine();
-        if (ImGui.Button("Appliquer / respawn")) manager.Refresh(prop);
-        ImGui.SameLine();
-        if (ImGui.Button("Supprimer")) { manager.Remove(prop); return; }
-
         if (dirty)
         {
             config.Save();
@@ -185,7 +271,6 @@ public class MainWindow : Window, IDisposable
         }
     }
 
-    // Deux petits boutons -/+ pour pousser un axe d'un pas fixe. Renvoie le delta (0 si rien).
     private static float AxisNudge(string label, float step = 0.1f)
     {
         float d = 0;
