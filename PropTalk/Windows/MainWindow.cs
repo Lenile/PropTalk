@@ -25,7 +25,7 @@ public class MainWindow : Window, IDisposable
         this.objectTable = objectTable;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(420, 300),
+            MinimumSize = new Vector2(440, 320),
             MaximumSize = new Vector2(900, 1200),
         };
     }
@@ -66,9 +66,26 @@ public class MainWindow : Window, IDisposable
         var name = prop.Name;
         if (ImGui.InputText("Nom", ref name, 64)) { prop.Name = name; dirty = true; }
 
-        var model = prop.ModelCharaId;
-        if (ImGui.InputInt("Modèle (ModelChara id)", ref model)) { prop.ModelCharaId = Math.Max(0, model); dirty = true; }
-        ImGui.TextDisabled("Id du modèle à afficher (plume, lettre, objet...). 0 = invisible.");
+        // Type d'objet.
+        var kind = (int)prop.Kind;
+        if (ImGui.Combo("Type", ref kind, "Créature (ModelChara)\0Objet de décor (.mdl)\0"))
+        {
+            prop.Kind = (PropKind)kind; dirty = true;
+        }
+
+        if (prop.Kind == PropKind.Creature)
+        {
+            var model = prop.ModelCharaId;
+            if (ImGui.InputInt("Modèle (ModelChara id)", ref model)) { prop.ModelCharaId = Math.Max(0, model); dirty = true; }
+            ImGui.TextDisabled("Id d'un modèle de créature/PNJ. Trouve-le via Brio. 0 = invisible.");
+        }
+        else
+        {
+            var path = prop.ModelPath;
+            if (ImGui.InputText("Chemin .mdl", ref path, 260)) { prop.ModelPath = path; dirty = true; }
+            ImGui.TextDisabled("Chemin du modèle dans les fichiers du jeu, ex :");
+            ImGui.TextDisabled("bgcommon/hou/indoor/general/0401/bgparts/fun_b0_m0401.mdl");
+        }
 
         var scale = prop.Scale;
         if (ImGui.SliderFloat("Échelle", ref scale, 0.1f, 5f)) { prop.Scale = scale; dirty = true; }

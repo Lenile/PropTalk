@@ -107,7 +107,9 @@ public sealed class PropTalkIpc : IDisposable
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "Objet";
+        public int Kind { get; set; }
         public int ModelCharaId { get; set; }
+        public string ModelPath { get; set; } = "";
         public uint Territory { get; set; }
         public float PosX { get; set; }
         public float PosY { get; set; }
@@ -120,7 +122,9 @@ public sealed class PropTalkIpc : IDisposable
         {
             Id = p.Id.ToString(),
             Name = p.Name,
+            Kind = (int)p.Kind,
             ModelCharaId = p.ModelCharaId,
+            ModelPath = p.ModelPath,
             Territory = p.Territory,
             PosX = p.PosX,
             PosY = p.PosY,
@@ -134,7 +138,9 @@ public sealed class PropTalkIpc : IDisposable
         {
             Id = Guid.TryParse(Id, out var g) ? g : Guid.NewGuid(),
             Name = string.IsNullOrWhiteSpace(Name) ? "Objet" : Name,
+            Kind = (PropKind)Kind,
             ModelCharaId = ModelCharaId,
+            ModelPath = ModelPath ?? "",
             Territory = Territory,
             PosX = PosX,
             PosY = PosY,

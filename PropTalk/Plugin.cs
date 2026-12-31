@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly DialogueBubble bubble;
     private readonly NamePlateOverlay namePlates;
     private readonly PropSpawner spawner;
+    private readonly BgPropSpawner bgSpawner;
     private readonly PropManager manager;
     private readonly InteractionHandler interaction;
     private readonly InteractHook interactHook;
@@ -42,9 +43,10 @@ public sealed class Plugin : IDalamudPlugin
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
         spawner = new PropSpawner(Log, Framework, ObjectTable);
-        manager = new PropManager(Configuration, spawner, ClientState, Log);
+        bgSpawner = new BgPropSpawner(Log, Framework, DataManager);
+        manager = new PropManager(Configuration, spawner, bgSpawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
-        namePlates = new NamePlateOverlay(spawner, manager.FindProp, GameGui);
+        namePlates = new NamePlateOverlay(() => manager.AllSpawnedIds, manager.FindProp, GameGui, bubble.Open);
         interaction = new InteractionHandler(spawner, ContextMenu, manager.FindProp, bubble.Open);
         interactHook = new InteractHook(GameInterop, spawner, manager.FindProp, bubble.Open, Log);
         ipc = new PropTalkIpc(PluginInterface, manager, Log);
@@ -91,5 +93,6 @@ public sealed class Plugin : IDalamudPlugin
         interaction.Dispose();
         manager.Dispose();
         spawner.Dispose();
+        bgSpawner.Dispose();
     }
 }

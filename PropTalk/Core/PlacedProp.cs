@@ -4,6 +4,15 @@ using System.Numerics;
 
 namespace PropTalk.Core;
 
+/// <summary>Type de rendu d'un objet posé.</summary>
+public enum PropKind
+{
+    /// <summary>Acteur (BattleChara) via un ModelChara : ciblable nativement. Catalogue créatures/PNJ.</summary>
+    Creature = 0,
+    /// <summary>Objet de décor (BgObject) via un chemin .mdl : tout le catalogue d'objets, non ciblable nativement.</summary>
+    BgObject = 1,
+}
+
 /// <summary>
 /// Un objet RP posé dans le monde : son modèle, sa position, et le texte
 /// qui s'affiche quand on l'examine.
@@ -14,16 +23,22 @@ public class PlacedProp
     /// <summary>Identifiant stable, sert à retrouver l'objet entre deux sessions.</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Nom affiché dans l'infobulle / le menu clic droit (ex. "Une plume").</summary>
+    /// <summary>Nom affiché au-dessus de l'objet et en en-tête du dialogue.</summary>
     public string Name { get; set; } = "Objet";
 
+    /// <summary>Comment l'objet est rendu : créature (ModelChara) ou objet de décor (.mdl).</summary>
+    public PropKind Kind { get; set; } = PropKind.Creature;
+
     /// <summary>
-    /// Modèle de l'objet. On réutilise le système "ModelChara" du jeu :
-    /// un identifiant de modèle de PNJ/monstre/objet. 0 = aucun (invisible).
-    /// L'UI permettra plus tard de piocher dans une liste ; pour l'instant on
-    /// saisit l'id à la main.
+    /// Pour Kind=Creature : id ModelChara (créature/PNJ/objet). 0 = invisible.
     /// </summary>
     public int ModelCharaId { get; set; } = 0;
+
+    /// <summary>
+    /// Pour Kind=BgObject : chemin du modèle dans les fichiers du jeu
+    /// (ex. "bgcommon/hou/indoor/general/0401/bgparts/fun_b0_m0401.mdl").
+    /// </summary>
+    public string ModelPath { get; set; } = "";
 
     /// <summary>Zone (TerritoryType) où l'objet doit apparaître. 0 = partout.</summary>
     public uint Territory { get; set; } = 0;
@@ -38,8 +53,7 @@ public class PlacedProp
     public float Scale { get; set; } = 1f;
 
     /// <summary>
-    /// Les "pages" de dialogue. Clic droit -> on affiche la première,
-    /// puis on avance page par page (comme un PNJ).
+    /// Les "pages" de dialogue. On affiche la première, puis on avance page par page.
     /// </summary>
     public List<string> Pages { get; set; } = new();
 

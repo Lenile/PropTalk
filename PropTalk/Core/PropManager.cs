@@ -6,31 +6,32 @@ using Dalamud.Plugin.Services;
 namespace PropTalk.Core;
 
 /// <summary>
-/// Gère le cycle de vie des objets : (re)spawn par zone, despawn en quittant,
-/// respawn après édition. Gère aussi les objets DISTANTS reçus via l'IPC
-/// (p.ex. d'UmbraSync pour la persistance partagée) : ceux-là ne sont jamais
-/// sauvegardés dans la config locale.
+/// Gère le cycle de vie des objets (locaux ET distants), en routant vers le bon moteur
+/// selon le type : créature (BattleChara/ModelChara) ou objet de décor (BgObject/.mdl).
 /// </summary>
 public class PropManager : IDisposable
 {
     private readonly Configuration config;
-    private readonly PropSpawner spawner;
+    private readonly PropSpawner creatures;
+    private readonly BgPropSpawner bgObjects;
     private readonly IClientState clientState;
     private readonly IPluginLog log;
 
-    // Objets distants par propriétaire (UID côté sync). Transitoires, non persistés.
     private readonly Dictionary<string, List<PlacedProp>> remoteByOwner = new();
 
-    public PropSpawner Spawner => spawner;
+    public PropSpawner Creatures => creatures;
     public IEnumerable<PlacedProp> LocalProps => config.Props;
 
-    /// <summary>Déclenché quand les objets LOCAUX changent (ajout/édition/suppression).</summary>
+    /// <summary>Tous les ids d'objets actuellement spawnés (créatures + décor).</summary>
+    public IEnumerable<Guid> AllSpawnedIds => creatures.Spawned.Keys.Concat(bgObjects.Spawned.Keys);
+
     public event Action? LocalPropsChanged;
 
-    public PropManager(Configuration config, PropSpawner spawner, IClientState clientState, IPluginLog log)
+    public PropManager(Configuration config, PropSpawner creatures, BgPropSpawner bgObjects, IClientState clientState, IPluginLog log)
     {
         this.config = config;
-        this.spawner = spawner;
+        this.creatures = creatures;
+        this.bgObjects = bgObjects;
         this.clientState = clientState;
         this.log = log;
 
@@ -43,39 +44,56 @@ public class PropManager : IDisposable
 
     public void NotifyLocalChanged() => LocalPropsChanged?.Invoke();
 
+    private void SpawnProp(PlacedProp prop)
+    {
+        if (prop.Kind == PropKind.BgObject) bgObjects.Spawn(prop);
+        else creatures.Spawn(prop);
+    }
+
+    private void DespawnProp(Guid id)
+    {
+        // On ne sait pas forcément de quel type il était (le type a pu changer) : on tente les deux.
+        creatures.Despawn(id);
+        bgObjects.Despawn(id);
+    }
+
+    private void DespawnAll()
+    {
+        creatures.DespawnAll();
+        bgObjects.DespawnAll();
+    }
+
     private void OnTerritoryChanged(uint territory)
     {
-        spawner.DespawnAll();
+        DespawnAll();
         RespawnForCurrentZone();
     }
 
-    /// <summary>Despawn tout puis respawn les objets (locaux ET distants) de la zone courante.</summary>
     public void RespawnForCurrentZone()
     {
         var terr = clientState.TerritoryType;
-        spawner.DespawnAll();
+        DespawnAll();
 
         foreach (var prop in config.Props.Where(p => p.Territory == 0 || p.Territory == terr))
-            spawner.Spawn(prop);
+            SpawnProp(prop);
 
         foreach (var list in remoteByOwner.Values)
             foreach (var prop in list.Where(p => p.Territory == 0 || p.Territory == terr))
-                spawner.Spawn(prop);
+                SpawnProp(prop);
     }
 
-    /// <summary>Après édition d'un objet local : on le recrée pour refléter les changements.</summary>
     public void Refresh(PlacedProp prop)
     {
-        spawner.Despawn(prop.Id);
+        DespawnProp(prop.Id);
         var terr = clientState.TerritoryType;
         if (prop.Territory == 0 || prop.Territory == terr)
-            spawner.Spawn(prop);
+            SpawnProp(prop);
         NotifyLocalChanged();
     }
 
     public void Remove(PlacedProp prop)
     {
-        spawner.Despawn(prop.Id);
+        DespawnProp(prop.Id);
         config.Props.Remove(prop);
         config.Save();
         NotifyLocalChanged();
@@ -83,7 +101,6 @@ public class PropManager : IDisposable
 
     // ---- Objets distants (IPC) ----
 
-    /// <summary>Cherche un objet par son Id, local ou distant (pour l'interaction).</summary>
     public PlacedProp? FindProp(Guid id)
     {
         var local = config.Props.FirstOrDefault(p => p.Id == id);
@@ -96,17 +113,16 @@ public class PropManager : IDisposable
         return null;
     }
 
-    /// <summary>Remplace le jeu d'objets distants d'un propriétaire et les (re)pose.</summary>
     public void SetRemoteProps(string ownerId, List<PlacedProp> props)
     {
         if (remoteByOwner.TryGetValue(ownerId, out var old))
-            foreach (var p in old) spawner.Despawn(p.Id);
+            foreach (var p in old) DespawnProp(p.Id);
 
         remoteByOwner[ownerId] = props;
 
         var terr = clientState.TerritoryType;
         foreach (var p in props.Where(p => p.Territory == 0 || p.Territory == terr))
-            spawner.Spawn(p);
+            SpawnProp(p);
 
         log.Info($"[PropTalk] {props.Count} objet(s) distant(s) reçu(s) de '{ownerId}'.");
     }
@@ -114,14 +130,14 @@ public class PropManager : IDisposable
     public void ClearRemoteProps(string ownerId)
     {
         if (remoteByOwner.TryGetValue(ownerId, out var old))
-            foreach (var p in old) spawner.Despawn(p.Id);
+            foreach (var p in old) DespawnProp(p.Id);
         remoteByOwner.Remove(ownerId);
     }
 
     public void ClearAllRemoteProps()
     {
         foreach (var list in remoteByOwner.Values)
-            foreach (var p in list) spawner.Despawn(p.Id);
+            foreach (var p in list) DespawnProp(p.Id);
         remoteByOwner.Clear();
     }
 
@@ -129,6 +145,6 @@ public class PropManager : IDisposable
     {
         clientState.TerritoryChanged -= OnTerritoryChanged;
         clientState.Login -= RespawnForCurrentZone;
-        spawner.DespawnAll();
+        DespawnAll();
     }
 }
