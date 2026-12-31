@@ -44,6 +44,22 @@ public unsafe class PropSpawner : IDisposable
         return false;
     }
 
+    /// <summary>Vrai si le pointeur GameObject correspond à un de nos objets (local ou distant).</summary>
+    public bool IsOurObject(nint ptr, out Guid id)
+    {
+        var com = ClientObjectManager.Instance();
+        if (com != null)
+        {
+            foreach (var kv in spawned)
+            {
+                var o = com->GetObjectByIndex((ushort)kv.Value);
+                if (o != null && (nint)o == ptr) { id = kv.Key; return true; }
+            }
+        }
+        id = Guid.Empty;
+        return false;
+    }
+
     public void Spawn(PlacedProp prop)
     {
         if (spawned.ContainsKey(prop.Id)) return;
@@ -71,11 +87,10 @@ public unsafe class PropSpawner : IDisposable
             // ne se construit jamais et l'objet reste invisible.
             bc->Character.CharacterSetup.SetupBNpc(0);
 
-            // Type "Pc" : c'est la seule config qui donne À LA FOIS le menu clic droit
-            // (avec notre "Lire la note") ET le nom affiché en permanence. En EventNpc, le
-            // clic droit déclenche "interagir" (pas de menu) et le nom se cache hors cible.
-            bc->Character.GameObject.ObjectKind = ObjectKind.Pc;
-            bc->Character.GameObject.SubKind = (byte)BattleNpcSubKind.Player;
+            // Type "PNJ événementiel" : look PNJ (nom vert). Le clic droit déclenche
+            // "interagir" (InteractWithObject) : on hooke cette fonction pour ouvrir notre
+            // dialogue, comme quand on parle à un vrai PNJ.
+            bc->Character.GameObject.ObjectKind = ObjectKind.EventNpc;
 
             // On veut pouvoir le cibler (UmbraSync fait l'inverse pour son décor).
             bc->Character.GameObject.TargetableStatus |= ObjectTargetableFlags.IsTargetable;

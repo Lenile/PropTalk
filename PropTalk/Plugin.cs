@@ -19,6 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private const string CommandName = "/proptalk";
@@ -32,6 +33,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PropSpawner spawner;
     private readonly PropManager manager;
     private readonly InteractionHandler interaction;
+    private readonly InteractHook interactHook;
     private readonly PropTalkIpc ipc;
 
     public Plugin()
@@ -42,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
         manager = new PropManager(Configuration, spawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
         interaction = new InteractionHandler(spawner, ContextMenu, manager.FindProp, bubble.Open);
+        interactHook = new InteractHook(GameInterop, spawner, manager.FindProp, bubble.Open, Log);
         ipc = new PropTalkIpc(PluginInterface, manager, Log);
 
         mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable);
@@ -81,6 +84,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.RemoveAllWindows();
 
         ipc.Dispose();
+        interactHook.Dispose();
         interaction.Dispose();
         manager.Dispose();
         spawner.Dispose();
