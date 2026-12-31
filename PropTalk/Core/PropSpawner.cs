@@ -12,26 +12,16 @@ namespace PropTalk.Core;
 ///  ZONE À VALIDER EN PREMIER (code natif, susceptible de casser à la compil)
 /// ============================================================================
 /// Spawn d'un objet visible côté client, SANS dépendre de Brio/StageEnd.
-/// On réutilise la mécanique du jeu : ClientObjectManager crée un acteur,
-/// on lui met un modèle (ModelCharaId) et on le place.
-///
-/// C'est la partie la plus sensible aux versions de FFXIVClientStructs.
-/// Si ça ne compile pas :
-///   - vérifier le namespace de ClientObjectManager (Object vs Character),
-///   - vérifier la signature de CreateBattleCharacter(),
-///   - regarder comment Brio (open source, MIT) fait dans sa version actuelle.
-/// Tout est isolé ici pour qu'on itère sans toucher au reste du plugin.
+/// ClientObjectManager crée un acteur, on lui met un modèle (ModelCharaId)
+/// et on le place. Partie la plus sensible aux versions de FFXIVClientStructs.
 /// </summary>
 public unsafe class PropSpawner : IDisposable
 {
     private readonly IPluginLog log;
-
-    // Associe chaque objet posé (Guid) à l'index de l'acteur spawné en jeu.
     private readonly Dictionary<Guid, uint> spawned = new();
 
     public PropSpawner(IPluginLog log) => this.log = log;
 
-    /// <summary>Index d'acteur -> Guid de l'objet (pour retrouver l'objet ciblé au clic droit).</summary>
     public IReadOnlyDictionary<Guid, uint> Spawned => spawned;
 
     public bool TryGetPropId(uint objectIndex, out Guid id)
@@ -47,7 +37,7 @@ public unsafe class PropSpawner : IDisposable
     public void Spawn(PlacedProp prop)
     {
         if (spawned.ContainsKey(prop.Id)) return;
-        if (prop.ModelCharaId <= 0) return; // modèle non défini -> rien à afficher
+        if (prop.ModelCharaId <= 0) return;
 
         try
         {
@@ -73,7 +63,7 @@ public unsafe class PropSpawner : IDisposable
             obj->Scale = prop.Scale;
 
             var chara = (Character*)obj;
-            chara->CharacterData.ModelCharaId = prop.ModelCharaId;
+            chara->ModelContainer.ModelCharaId = prop.ModelCharaId;
 
             obj->EnableDraw();
 
