@@ -29,6 +29,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly WindowSystem windowSystem = new("PropTalk");
     private readonly MainWindow mainWindow;
+    private readonly AssetListService assets;
+    private readonly AssetLibraryWindow assetLibrary;
     private readonly DialogueBubble bubble;
     private readonly NamePlateOverlay namePlates;
     private readonly PropSpawner spawner;
@@ -51,7 +53,17 @@ public sealed class Plugin : IDalamudPlugin
         interactHook = new InteractHook(GameInterop, spawner, manager.FindProp, bubble.Open, Log);
         ipc = new PropTalkIpc(PluginInterface, manager, Log);
 
-        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable);
+        assets = new AssetListService(Log, PluginInterface.GetPluginConfigDirectory());
+        assetLibrary = new AssetLibraryWindow(assets, (prop, path) =>
+        {
+            prop.Kind = PropKind.BgObject;
+            prop.ModelPath = path;
+            Configuration.Save();
+            manager.Refresh(prop);
+        });
+        windowSystem.AddWindow(assetLibrary);
+
+        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable, assetLibrary.OpenFor);
         windowSystem.AddWindow(mainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)

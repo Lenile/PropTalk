@@ -14,8 +14,9 @@ public class MainWindow : Window, IDisposable
     private readonly DialogueBubble bubble;
     private readonly IClientState clientState;
     private readonly IObjectTable objectTable;
+    private readonly Action<PlacedProp> openLibrary;
 
-    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable)
+    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary)
         : base("PropTalk — objets interactifs###proptalk-main")
     {
         this.config = config;
@@ -23,6 +24,7 @@ public class MainWindow : Window, IDisposable
         this.bubble = bubble;
         this.clientState = clientState;
         this.objectTable = objectTable;
+        this.openLibrary = openLibrary;
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(440, 320),
@@ -83,8 +85,9 @@ public class MainWindow : Window, IDisposable
         {
             var path = prop.ModelPath;
             if (ImGui.InputText("Chemin .mdl", ref path, 260)) { prop.ModelPath = path; dirty = true; }
-            ImGui.TextDisabled("Chemin du modèle dans les fichiers du jeu, ex :");
-            ImGui.TextDisabled("bgcommon/hou/indoor/general/0401/bgparts/fun_b0_m0401.mdl");
+            if (ImGui.Button("Bibliothèque")) openLibrary(prop);
+            ImGui.SameLine();
+            ImGui.TextDisabled("ou colle un chemin .mdl du jeu");
         }
 
         var scale = prop.Scale;
