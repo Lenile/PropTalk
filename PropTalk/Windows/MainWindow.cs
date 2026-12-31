@@ -13,14 +13,16 @@ public class MainWindow : Window, IDisposable
     private readonly PropManager manager;
     private readonly DialogueBubble bubble;
     private readonly IClientState clientState;
+    private readonly IObjectTable objectTable;
 
-    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState)
+    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable)
         : base("PropTalk — objets interactifs###proptalk-main")
     {
         this.config = config;
         this.manager = manager;
         this.bubble = bubble;
         this.clientState = clientState;
+        this.objectTable = objectTable;
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(420, 300),
@@ -77,7 +79,7 @@ public class MainWindow : Window, IDisposable
         ImGui.Text($"Position : {prop.PosX:0.0}, {prop.PosY:0.0}, {prop.PosZ:0.0}  (zone {prop.Territory})");
         if (ImGui.Button("Replacer ici"))
         {
-            var p = clientState.LocalPlayer;
+            var p = objectTable.LocalPlayer;
             if (p != null)
             {
                 prop.Position = p.Position;
@@ -116,7 +118,7 @@ public class MainWindow : Window, IDisposable
 
     private void PlaceAtPlayer()
     {
-        var p = clientState.LocalPlayer;
+        var p = objectTable.LocalPlayer;
         if (p == null) return;
 
         var prop = new PlacedProp
