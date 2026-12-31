@@ -51,8 +51,8 @@ public class MainWindow : Window, IDisposable
     private static void Icon(FontAwesomeIcon icon, Vector4? color = null)
     {
         using var _ = ImRaii.PushColor(ImGuiCol.Text, color ?? Accent, color.HasValue);
-        using var f = ImRaii.PushFont(Plugin.PluginInterface.UiBuilder.IconFont);
-        ImGui.TextUnformatted(icon.ToIconString());
+        using (Plugin.PluginInterface.UiBuilder.IconFontHandle.Push())
+            ImGui.TextUnformatted(icon.ToIconString());
     }
 
     private static void SectionHeader(FontAwesomeIcon icon, string title)
@@ -121,7 +121,7 @@ public class MainWindow : Window, IDisposable
             // Icône de type dessinée par-dessus le début du header.
             var min = ImGui.GetItemRectMin();
             var dl = ImGui.GetWindowDrawList();
-            using (ImRaii.PushFont(Plugin.PluginInterface.UiBuilder.IconFont))
+            using (Plugin.PluginInterface.UiBuilder.IconFontHandle.Push())
                 dl.AddText(new Vector2(min.X + ImGui.GetFrameHeight() + 2, min.Y + ImGui.GetStyle().FramePadding.Y),
                     ImGui.GetColorU32(Accent), typeIcon.ToIconString());
 
@@ -181,7 +181,7 @@ public class MainWindow : Window, IDisposable
         using (ImRaii.PushColor(ImGuiCol.Button, Accent, gizmoOn))
         using (ImRaii.PushColor(ImGuiCol.Text, new Vector4(0.08f, 0.1f, 0.12f, 1f), gizmoOn))
         {
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.VectorSquare, gizmoOn ? "Gizmo actif — fermer" : "Gizmo dans le monde"))
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Expand, gizmoOn ? "Gizmo actif — fermer" : "Gizmo dans le monde"))
                 toggleGizmo(prop);
         }
         ImGui.SameLine();

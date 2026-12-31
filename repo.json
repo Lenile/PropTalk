@@ -3,7 +3,7 @@
     "Author": "Lenile",
     "Name": "PropTalk",
     "InternalName": "PropTalk",
-    "AssemblyVersion": "0.11.0.0",
+    "AssemblyVersion": "0.11.1.0",
     "Punchline": "Pose des objets RP (créatures ou objets du jeu) qui parlent comme un PNJ.",
     "Description": "Place des objets RP dans le monde : soit une créature/PNJ (ModelChara), soit n'importe quel objet du jeu (modèle .mdl, via bibliothèque intégrée ou pipette avec visée précise au maillage). Positionnement live (sliders X/Y/Z ou gizmo housing facon in-game : translation 3 axes + rotation), échelle. Interagis -> une boîte de dialogue facon PNJ s'affiche, page par page. Pensé pour le RP.\n\nAutonome. Compatible sync via IPC (voir INTEGRATION.md).\n\nCommande : /proptalk (ou /pt)",
     "ApplicableVersion": "any",
