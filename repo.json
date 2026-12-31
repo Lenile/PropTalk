@@ -3,7 +3,7 @@
     "Author": "Lenile",
     "Name": "PropTalk",
     "InternalName": "PropTalk",
-    "AssemblyVersion": "0.2.1.0",
+    "AssemblyVersion": "0.2.2.0",
     "Punchline": "Pose des objets RP qu'on examine au clic droit pour lire un message, comme un PNJ.",
     "Description": "Place des objets dans le monde (une plume, une lettre, un livre, n'importe quel modèle) et attache-leur un texte. Clic droit sur l'objet -> « Lire la note » -> une boîte de dialogue facon PNJ s'affiche, page par page. Pensé pour le RP.\n\nAutonome : aucune dépendance à un autre plugin. Compatible sync via IPC (voir INTEGRATION.md).\n\nCommande : /proptalk (ou /pt)",
     "ApplicableVersion": "any",

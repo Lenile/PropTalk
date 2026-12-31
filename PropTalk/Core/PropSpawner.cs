@@ -71,9 +71,11 @@ public unsafe class PropSpawner : IDisposable
             // ne se construit jamais et l'objet reste invisible.
             bc->Character.CharacterSetup.SetupBNpc(0);
 
-            // Type "PNJ événementiel" : donne un menu clic droit d'PNJ (pas les options
-            // joueur "Inviter en équipe / Échanger"). Le rendu reste assuré par SetupBNpc.
-            bc->Character.GameObject.ObjectKind = ObjectKind.EventNpc;
+            // Type "Pc" : c'est la seule config qui donne À LA FOIS le menu clic droit
+            // (avec notre "Lire la note") ET le nom affiché en permanence. En EventNpc, le
+            // clic droit déclenche "interagir" (pas de menu) et le nom se cache hors cible.
+            bc->Character.GameObject.ObjectKind = ObjectKind.Pc;
+            bc->Character.GameObject.SubKind = (byte)BattleNpcSubKind.Player;
 
             // On veut pouvoir le cibler (UmbraSync fait l'inverse pour son décor).
             bc->Character.GameObject.TargetableStatus |= ObjectTargetableFlags.IsTargetable;
