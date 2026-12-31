@@ -9,9 +9,9 @@ namespace PropTalk.Windows;
 
 /// <summary>
 /// Dessine le nom au-dessus de chaque objet posé (créature ou décor), en permanence, et
-/// le rend CLIQUABLE : un clic gauche sur le nom ouvre le dialogue. C'est l'interaction des
-/// objets de décor (BgObject), qui ne sont pas ciblables nativement ; pour les créatures,
-/// le clic sur le nom marche aussi en plus de l'interaction native.
+/// le rend CLIQUABLE. Le texte seul (foreground draw list) ne capte pas les clics faits
+/// dans le monde, donc on superpose une petite fenêtre ImGui invisible avec un bouton
+/// invisible pile sur le nom : c'est elle qui reçoit le clic et ouvre le dialogue.
 /// </summary>
 public class NamePlateOverlay
 {
@@ -38,9 +38,7 @@ public class NamePlateOverlay
         if (gameGui.GameUiHidden) return;
 
         var dl = ImGui.GetForegroundDrawList();
-        var io = ImGui.GetIO();
-        var mouse = io.MousePos;
-        var clickable = !io.WantCaptureMouse; // ne pas voler les clics d'une fenêtre ImGui
+        var mouse = ImGui.GetIO().MousePos;
         PlacedProp? toOpen = null;
 
         foreach (var id in new List<Guid>(allIds()))
@@ -52,20 +50,38 @@ public class NamePlateOverlay
             if (!gameGui.WorldToScreen(world, out var screen)) continue;
 
             var size = ImGui.CalcTextSize(prop.Name);
+            if (size.X < 1 || size.Y < 1) continue;
             var pos = new Vector2(screen.X - size.X / 2f, screen.Y - size.Y);
 
-            var hovered = clickable
-                && mouse.X >= pos.X && mouse.X <= pos.X + size.X
-                && mouse.Y >= pos.Y && mouse.Y <= pos.Y + size.Y;
+            var hovered = mouse.X >= pos.X && mouse.X <= pos.X + size.X
+                       && mouse.Y >= pos.Y && mouse.Y <= pos.Y + size.Y;
 
+            // Visuel (contour + nom).
             dl.AddText(pos + new Vector2(1, 1), Outline, prop.Name);
             dl.AddText(pos + new Vector2(-1, 1), Outline, prop.Name);
             dl.AddText(pos + new Vector2(1, -1), Outline, prop.Name);
             dl.AddText(pos + new Vector2(-1, -1), Outline, prop.Name);
             dl.AddText(pos, hovered ? HoverColor : NameColor, prop.Name);
 
-            if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                toOpen = prop;
+            // Zone cliquable superposée (indispensable : le foreground draw list ne capte pas les clics).
+            ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
+            ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, new Vector2(1, 1));
+
+            const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
+                | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse
+                | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
+                | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav;
+
+            if (ImGui.Begin($"##ptname{id}", flags))
+            {
+                if (ImGui.InvisibleButton("hit", size))
+                    toOpen = prop;
+            }
+            ImGui.End();
+
+            ImGui.PopStyleVar(2);
         }
 
         if (toOpen != null)
