@@ -30,6 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WindowSystem windowSystem = new("PropTalk");
     private readonly MainWindow mainWindow;
     private readonly DialogueBubble bubble;
+    private readonly NamePlateOverlay namePlates;
     private readonly PropSpawner spawner;
     private readonly PropManager manager;
     private readonly InteractionHandler interaction;
@@ -43,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
         spawner = new PropSpawner(Log, Framework, ObjectTable);
         manager = new PropManager(Configuration, spawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
+        namePlates = new NamePlateOverlay(spawner, manager.FindProp, GameGui);
         interaction = new InteractionHandler(spawner, ContextMenu, manager.FindProp, bubble.Open);
         interactHook = new InteractHook(GameInterop, spawner, manager.FindProp, bubble.Open, Log);
         ipc = new PropTalkIpc(PluginInterface, manager, Log);
@@ -71,6 +73,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnDraw()
     {
         windowSystem.Draw();
+        namePlates.Draw();
         bubble.Draw();
     }
 
