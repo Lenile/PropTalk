@@ -1,12 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
-  <!--
-    Si GitHub Actions échoue avec une erreur de version de SDK, remplace 15.0.0
-    par la version actuelle de Dalamud.NET.Sdk (voir nuget.org/packages/Dalamud.NET.Sdk).
-    Dalamud.NET.Sdk fournit déjà les références Dalamud ET FFXIVClientStructs,
-    donc pas besoin de PackageReference supplémentaire pour le spawn d'objets.
-  -->
   <PropertyGroup>
-    <Version>0.1.1.0</Version>
+    <Version>0.1.2.0</Version>
     <Description>Pose des objets RP interactifs qu'on examine au clic droit pour afficher une bulle de dialogue, comme un PNJ.</Description>
     <PackageProjectUrl>https://github.com/Lenile/PropTalk</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
