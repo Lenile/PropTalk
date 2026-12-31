@@ -1,0 +1,83 @@
+using Dalamud.Game.Command;
+using Dalamud.Game.Gui.ContextMenu;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using PropTalk.Core;
+using PropTalk.Windows;
+
+namespace PropTalk;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+
+    private const string CommandName = "/proptalk";
+    private const string ShortCommandName = "/pt";
+
+    public Configuration Configuration { get; }
+
+    private readonly WindowSystem windowSystem = new("PropTalk");
+    private readonly MainWindow mainWindow;
+    private readonly DialogueBubble bubble;
+    private readonly PropSpawner spawner;
+    private readonly PropManager manager;
+    private readonly InteractionHandler interaction;
+
+    public Plugin()
+    {
+        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        spawner = new PropSpawner(Log);
+        manager = new PropManager(Configuration, spawner, ClientState, Log);
+        bubble = new DialogueBubble(GameGui);
+        interaction = new InteractionHandler(Configuration, spawner, ContextMenu, bubble.Open);
+
+        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState);
+        windowSystem.AddWindow(mainWindow);
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Ouvre PropTalk (poser/éditer des objets interactifs).",
+        });
+        CommandManager.AddHandler(ShortCommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Alias de /proptalk.",
+        });
+
+        PluginInterface.UiBuilder.Draw += OnDraw;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainUi;
+    }
+
+    private void OnCommand(string command, string args) => ToggleMainUi();
+
+    private void ToggleMainUi() => mainWindow.Toggle();
+
+    private void OnDraw()
+    {
+        windowSystem.Draw();
+        bubble.Draw();
+    }
+
+    public void Dispose()
+    {
+        PluginInterface.UiBuilder.Draw -= OnDraw;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
+        CommandManager.RemoveHandler(CommandName);
+        CommandManager.RemoveHandler(ShortCommandName);
+        windowSystem.RemoveAllWindows();
+
+        interaction.Dispose();
+        manager.Dispose();
+        spawner.Dispose();
+    }
+}
