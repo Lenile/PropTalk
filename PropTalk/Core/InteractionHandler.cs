@@ -1,5 +1,6 @@
 using System;
 using Dalamud.Game.Gui.ContextMenu;
+using Dalamud.Plugin.Services;
 
 namespace PropTalk.Core;
 
