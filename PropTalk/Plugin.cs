@@ -14,6 +14,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
@@ -40,7 +41,7 @@ public sealed class Plugin : IDalamudPlugin
         bubble = new DialogueBubble(GameGui);
         interaction = new InteractionHandler(Configuration, spawner, ContextMenu, bubble.Open);
 
-        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState);
+        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable);
         windowSystem.AddWindow(mainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
