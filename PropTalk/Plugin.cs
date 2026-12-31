@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly NamePlateOverlay namePlates;
     private readonly ModelBvhCache bvhCache;
     private readonly PickerService picker;
+    private readonly GizmoService gizmo;
     private readonly PropSpawner spawner;
     private readonly BgPropSpawner bgSpawner;
     private readonly PropManager manager;
@@ -66,13 +67,22 @@ public sealed class Plugin : IDalamudPlugin
         bvhCache = new ModelBvhCache(DataManager, Log);
         picker = new PickerService(Log, bvhCache);
 
+        gizmo = new GizmoService(Log, GameGui, manager.FindProp, prop =>
+        {
+            manager.UpdateTransform(prop);
+            Configuration.Save();
+            manager.NotifyLocalChanged();
+        });
+
         assets = new AssetListService(Log, PluginInterface.GetPluginConfigDirectory());
         assetLibrary = new AssetLibraryWindow(assets, ApplyModel);
         windowSystem.AddWindow(assetLibrary);
 
         mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable,
             assetLibrary.OpenFor,
-            prop => picker.Start(path => ApplyModel(prop, path)));
+            prop => picker.Start(path => ApplyModel(prop, path)),
+            prop => gizmo.Toggle(prop.Id),
+            id => gizmo.IsActiveFor(id));
         windowSystem.AddWindow(mainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -99,6 +109,7 @@ public sealed class Plugin : IDalamudPlugin
         namePlates.Draw();
         bubble.Draw();
         picker.Draw();
+        gizmo.Draw();
     }
 
     public void Dispose()

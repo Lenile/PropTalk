@@ -16,8 +16,10 @@ public class MainWindow : Window, IDisposable
     private readonly IObjectTable objectTable;
     private readonly Action<PlacedProp> openLibrary;
     private readonly Action<PlacedProp> startPick;
+    private readonly Action<PlacedProp> toggleGizmo;
+    private readonly Func<Guid, bool> gizmoActive;
 
-    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary, Action<PlacedProp> startPick)
+    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary, Action<PlacedProp> startPick, Action<PlacedProp> toggleGizmo, Func<Guid, bool> gizmoActive)
         : base("PropTalk — objets interactifs###proptalk-main")
     {
         this.config = config;
@@ -27,6 +29,8 @@ public class MainWindow : Window, IDisposable
         this.objectTable = objectTable;
         this.openLibrary = openLibrary;
         this.startPick = startPick;
+        this.toggleGizmo = toggleGizmo;
+        this.gizmoActive = gizmoActive;
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(440, 320),
@@ -98,6 +102,17 @@ public class MainWindow : Window, IDisposable
         var live = false;
 
         ImGui.Separator();
+        var gizmoOn = gizmoActive(prop.Id);
+        if (gizmoOn)
+        {
+            if (ImGui.Button("Gizmo 3D : actif — cliquer pour fermer")) toggleGizmo(prop);
+            ImGui.TextDisabled("Attrape une flèche (X/Y/Z) dans le monde. Clic droit/Échap pour fermer.");
+        }
+        else
+        {
+            if (ImGui.Button("Gizmo 3D (poignées dans le monde)")) toggleGizmo(prop);
+        }
+
         ImGui.Text("Position (live)");
 
         // X / Y / Z en glisser-déposer. Y = hauteur.
