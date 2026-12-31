@@ -33,6 +33,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly AssetLibraryWindow assetLibrary;
     private readonly DialogueBubble bubble;
     private readonly NamePlateOverlay namePlates;
+    private readonly ModelBvhCache bvhCache;
     private readonly PickerService picker;
     private readonly PropSpawner spawner;
     private readonly BgPropSpawner bgSpawner;
@@ -62,7 +63,8 @@ public sealed class Plugin : IDalamudPlugin
             manager.Refresh(prop);
         }
 
-        picker = new PickerService(Log);
+        bvhCache = new ModelBvhCache(DataManager, Log);
+        picker = new PickerService(Log, bvhCache);
 
         assets = new AssetListService(Log, PluginInterface.GetPluginConfigDirectory());
         assetLibrary = new AssetLibraryWindow(assets, ApplyModel);
@@ -114,5 +116,6 @@ public sealed class Plugin : IDalamudPlugin
         manager.Dispose();
         spawner.Dispose();
         bgSpawner.Dispose();
+        bvhCache.Dispose();
     }
 }

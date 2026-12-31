@@ -18,11 +18,16 @@ namespace PropTalk.Core;
 public unsafe class PickerService
 {
     private readonly IPluginLog log;
+    private readonly ModelBvhCache bvh;
     private Action<string>? onPicked;
 
     public bool IsPicking { get; private set; }
 
-    public PickerService(IPluginLog log) => this.log = log;
+    public PickerService(IPluginLog log, ModelBvhCache bvh)
+    {
+        this.log = log;
+        this.bvh = bvh;
+    }
 
     public void Start(Action<string> picked)
     {
@@ -34,6 +39,7 @@ public unsafe class PickerService
     {
         IsPicking = false;
         onPicked = null;
+        bvh.Clear(); // libère les BVH construits pendant la session de visée
     }
 
     /// <summary>À appeler chaque frame (UiBuilder.Draw).</summary>
@@ -63,10 +69,13 @@ public unsafe class PickerService
 
             var ray = cam->CurrentCamera->ScreenPointToRay(io.MousePos);
 
-            var nearest = float.MaxValue;
-            SceneObject* hit = null;
-            Recurse((SceneObject*)world, ray, ref nearest, ref hit);
+            // Deux candidats : maillage précis (prioritaire) et sphère englobante (secours).
+            var nearP = float.MaxValue; SceneObject* hitP = null;
+            var nearS = float.MaxValue; SceneObject* hitS = null;
+            Recurse((SceneObject*)world, ray, ref nearP, ref hitP, ref nearS, ref hitS);
 
+            var precise = hitP != null;
+            var hit = precise ? hitP : hitS;
             if (hit == null) return;
 
             var bg = (BgObject*)hit;
@@ -75,6 +84,7 @@ public unsafe class PickerService
             io.WantCaptureMouse = true;
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(string.IsNullOrEmpty(path) ? "(objet sans chemin)" : path);
+            ImGui.TextDisabled(precise ? "visée précise (maillage)" : "visée approximative (sphère)");
             ImGui.TextDisabled("Clic gauche = copier  ·  clic droit / Échap = annuler");
             ImGui.EndTooltip();
 
@@ -92,7 +102,9 @@ public unsafe class PickerService
         }
     }
 
-    private void Recurse(SceneObject* obj, Ray ray, ref float nearest, ref SceneObject* hit)
+    private void Recurse(SceneObject* obj, Ray ray,
+        ref float nearP, ref SceneObject* hitP,
+        ref float nearS, ref SceneObject* hitS)
     {
         if (obj == null) return;
 
@@ -106,14 +118,29 @@ public unsafe class PickerService
                 var name = bg->ModelResourceHandle->FileName.ToString();
                 if (!name.Contains("lightshaft", StringComparison.Ordinal))
                 {
+                    // Broadphase : sphère englobante. Sert aussi de secours si le maillage
+                    // n'est pas exploitable.
                     CommonMath.SphereBounds sphere;
-                    if (draw->ComputeSphereBounds(&sphere)->IntersectsRay(ray, out var hitPoint))
+                    if (draw->ComputeSphereBounds(&sphere)->IntersectsRay(ray, out var spherePoint))
                     {
-                        var dsq = ((Vector3)hitPoint - (Vector3)ray.Origin).LengthSquared();
-                        if (dsq < nearest)
+                        var dsS = ((Vector3)spherePoint - (Vector3)ray.Origin).LengthSquared();
+                        if (dsS < nearS) { nearS = dsS; hitS = obj; }
+
+                        // Précision maillage : on passe le rayon en espace local de l'objet
+                        // puis on teste contre le BVH du .mdl.
+                        var m = Matrix4x4.CreateScale(obj->Scale)
+                              * Matrix4x4.CreateFromQuaternion(obj->Rotation)
+                              * Matrix4x4.CreateTranslation(obj->Position);
+                        if (Matrix4x4.Invert(m, out var inv))
                         {
-                            nearest = dsq;
-                            hit = obj;
+                            var ls = Vector3.Transform((Vector3)ray.Origin, inv);
+                            var ld = Vector3.TransformNormal((Vector3)ray.Direction, inv);
+                            if (bvh.TryIntersect(name, ls, ld, out var local))
+                            {
+                                var world = Vector3.Transform(local, m);
+                                var dsP = (world - (Vector3)ray.Origin).LengthSquared();
+                                if (dsP < nearP) { nearP = dsP; hitP = obj; }
+                            }
                         }
                     }
                 }
@@ -121,6 +148,6 @@ public unsafe class PickerService
         }
 
         foreach (var child in obj->ChildObjects)
-            Recurse(child, ray, ref nearest, ref hit);
+            Recurse(child, ray, ref nearP, ref hitP, ref nearS, ref hitS);
     }
 }
