@@ -77,8 +77,8 @@ public unsafe class PropSpawner : IDisposable
 
             // Type "PNJ à qui on parle" + nom (pour que le curseur puisse le cibler).
             obj->ObjectKind = ObjectKind.EventNpc;
-            obj->TargetableStatus = 1;
-            obj->CalculateAndSetName((ushort)index);
+            obj->TargetableStatus = (ObjectTargetableFlags)1;
+            ((GameObject*)obj)->CalculateAndSetName((ushort)index);
 
             // Modèle choisi.
             var chara = (Character*)obj;
