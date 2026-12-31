@@ -5,6 +5,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Graphics;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using CommonMath = FFXIVClientStructs.FFXIV.Common.Math;
+using SceneObject = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Object;
 
 namespace PropTalk.Core;
 
@@ -63,8 +64,8 @@ public unsafe class PickerService
             var ray = cam->CurrentCamera->ScreenPointToRay(io.MousePos);
 
             var nearest = float.MaxValue;
-            Object* hit = null;
-            Recurse((Object*)world, ray, ref nearest, ref hit);
+            SceneObject* hit = null;
+            Recurse((SceneObject*)world, ray, ref nearest, ref hit);
 
             if (hit == null) return;
 
@@ -91,7 +92,7 @@ public unsafe class PickerService
         }
     }
 
-    private void Recurse(Object* obj, Ray ray, ref float nearest, ref Object* hit)
+    private void Recurse(SceneObject* obj, Ray ray, ref float nearest, ref SceneObject* hit)
     {
         if (obj == null) return;
 

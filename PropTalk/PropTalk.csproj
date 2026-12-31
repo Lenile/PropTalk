@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.5.0.0</Version>
+    <Version>0.5.1.0</Version>
     <Description>Pose des objets RP interactifs qu'on examine au clic droit pour afficher une bulle de dialogue, comme un PNJ.</Description>
     <PackageProjectUrl>https://github.com/Lenile/PropTalk</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
