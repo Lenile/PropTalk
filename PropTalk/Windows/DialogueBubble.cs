@@ -1,6 +1,6 @@
 using System.Numerics;
 using Dalamud.Plugin.Services;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using PropTalk.Core;
 
 namespace PropTalk.Windows;
