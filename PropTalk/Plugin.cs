@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PropSpawner spawner;
     private readonly PropManager manager;
     private readonly InteractionHandler interaction;
+    private readonly PropTalkIpc ipc;
 
     public Plugin()
     {
@@ -40,7 +41,8 @@ public sealed class Plugin : IDalamudPlugin
         spawner = new PropSpawner(Log, Framework, ObjectTable);
         manager = new PropManager(Configuration, spawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
-        interaction = new InteractionHandler(Configuration, spawner, ContextMenu, bubble.Open);
+        interaction = new InteractionHandler(spawner, ContextMenu, manager.FindProp, bubble.Open);
+        ipc = new PropTalkIpc(PluginInterface, manager, Log);
 
         mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable);
         windowSystem.AddWindow(mainWindow);
@@ -78,6 +80,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(ShortCommandName);
         windowSystem.RemoveAllWindows();
 
+        ipc.Dispose();
         interaction.Dispose();
         manager.Dispose();
         spawner.Dispose();

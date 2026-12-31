@@ -113,7 +113,11 @@ public class MainWindow : Window, IDisposable
         ImGui.SameLine();
         if (ImGui.Button("Supprimer")) { manager.Remove(prop); return; }
 
-        if (dirty) config.Save();
+        if (dirty)
+        {
+            config.Save();
+            manager.NotifyLocalChanged();
+        }
     }
 
     private void PlaceAtPlayer()
