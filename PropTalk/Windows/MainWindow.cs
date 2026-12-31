@@ -94,13 +94,30 @@ public class MainWindow : Window, IDisposable
             ImGui.TextDisabled("ou colle un chemin .mdl");
         }
 
-        var scale = prop.Scale;
-        if (ImGui.SliderFloat("Échelle", ref scale, 0.1f, 5f)) { prop.Scale = scale; dirty = true; }
+        // ---- Outil de positionnement live (s'applique en direct dans le monde) ----
+        var live = false;
+
+        ImGui.Separator();
+        ImGui.Text("Position (live)");
+
+        // X / Y / Z en glisser-déposer. Y = hauteur.
+        var pos = new Vector3(prop.PosX, prop.PosY, prop.PosZ);
+        if (ImGui.DragFloat3("X / Y / Z", ref pos, 0.02f))
+        {
+            prop.PosX = pos.X; prop.PosY = pos.Y; prop.PosZ = pos.Z; live = true;
+        }
+
+        // Flèches de nudge par axe (pas de 0.1).
+        var dx = AxisNudge("X"); if (dx != 0) { prop.PosX += dx; live = true; }
+        ImGui.SameLine(); var dy = AxisNudge("Y"); if (dy != 0) { prop.PosY += dy; live = true; }
+        ImGui.SameLine(); var dz = AxisNudge("Z"); if (dz != 0) { prop.PosZ += dz; live = true; }
 
         var rot = prop.Rotation;
-        if (ImGui.SliderAngle("Rotation", ref rot)) { prop.Rotation = rot; dirty = true; }
+        if (ImGui.SliderAngle("Rotation", ref rot)) { prop.Rotation = rot; live = true; }
 
-        ImGui.Text($"Position : {prop.PosX:0.0}, {prop.PosY:0.0}, {prop.PosZ:0.0}  (zone {prop.Territory})");
+        var scale = prop.Scale;
+        if (ImGui.SliderFloat("Échelle", ref scale, 0.1f, 5f)) { prop.Scale = scale; live = true; }
+
         if (ImGui.Button("Replacer ici"))
         {
             var p = objectTable.LocalPlayer;
@@ -109,8 +126,17 @@ public class MainWindow : Window, IDisposable
                 prop.Position = p.Position;
                 prop.Rotation = p.Rotation;
                 prop.Territory = clientState.TerritoryType;
-                dirty = true;
+                live = true;
+                dirty = true; // la zone a pu changer -> respawn géré par le bouton Appliquer
             }
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled($"zone {prop.Territory}");
+
+        if (live)
+        {
+            manager.UpdateTransform(prop);
+            config.Save();
         }
 
         ImGui.Spacing();
@@ -142,6 +168,16 @@ public class MainWindow : Window, IDisposable
             config.Save();
             manager.NotifyLocalChanged();
         }
+    }
+
+    // Deux petits boutons -/+ pour pousser un axe d'un pas fixe. Renvoie le delta (0 si rien).
+    private static float AxisNudge(string label, float step = 0.1f)
+    {
+        float d = 0;
+        if (ImGui.SmallButton($"{label}-")) d = -step;
+        ImGui.SameLine(0, 2);
+        if (ImGui.SmallButton($"{label}+")) d = step;
+        return d;
     }
 
     private void PlaceAtPlayer()

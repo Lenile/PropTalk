@@ -110,6 +110,22 @@ public unsafe class BgPropSpawner : IDisposable
         }
     }
 
+    /// <summary>Déplace/oriente/redimensionne l'objet de décor déjà spawné en temps réel.</summary>
+    public void UpdateTransform(PlacedProp prop)
+    {
+        if (!spawned.TryGetValue(prop.Id, out var ptr)) return;
+        try
+        {
+            var bg = (BgObject*)ptr;
+            bg->Position = new Vector3(prop.PosX, prop.PosY, prop.PosZ);
+            bg->Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, prop.Rotation);
+            bg->Scale = new Vector3(prop.Scale <= 0 ? 1f : prop.Scale);
+            if (bg->ModelResourceHandle != null && bg->ModelResourceHandle->LoadState >= 7)
+                bg->UpdateTransforms(false);
+        }
+        catch (Exception ex) { log.Error(ex, "[PropTalk] UpdateTransform (décor) a échoué."); }
+    }
+
     public void Despawn(Guid id)
     {
         if (!spawned.TryGetValue(id, out var ptr)) return;

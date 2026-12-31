@@ -161,6 +161,22 @@ public unsafe class PropSpawner : IDisposable
         });
     }
 
+    /// <summary>Déplace/oriente l'acteur déjà spawné en temps réel (sans respawn).</summary>
+    public void UpdateTransform(PlacedProp prop)
+    {
+        if (!spawned.TryGetValue(prop.Id, out var index)) return;
+        try
+        {
+            var com = ClientObjectManager.Instance();
+            if (com == null) return;
+            var obj = com->GetObjectByIndex((ushort)index);
+            if (obj == null) return;
+            obj->SetPosition(prop.PosX, prop.PosY, prop.PosZ);
+            obj->SetRotation(prop.Rotation);
+        }
+        catch (Exception ex) { log.Error(ex, "[PropTalk] UpdateTransform (créature) a échoué."); }
+    }
+
     public void Despawn(Guid id)
     {
         if (!spawned.TryGetValue(id, out var index)) return;

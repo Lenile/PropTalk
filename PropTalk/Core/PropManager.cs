@@ -82,6 +82,14 @@ public class PropManager : IDisposable
                 SpawnProp(prop);
     }
 
+    /// <summary>Applique la position/rotation/échelle à l'objet vivant, sans respawn (édition live).</summary>
+    public void UpdateTransform(PlacedProp prop)
+    {
+        // On tente les deux moteurs : chacun ignore l'objet s'il ne le gère pas.
+        creatures.UpdateTransform(prop);
+        bgObjects.UpdateTransform(prop);
+    }
+
     public void Refresh(PlacedProp prop)
     {
         DespawnProp(prop.Id);
