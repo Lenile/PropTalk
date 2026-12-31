@@ -37,7 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
-        spawner = new PropSpawner(Log, Framework);
+        spawner = new PropSpawner(Log, Framework, ObjectTable);
         manager = new PropManager(Configuration, spawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
         interaction = new InteractionHandler(Configuration, spawner, ContextMenu, bubble.Open);

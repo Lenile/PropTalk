@@ -1,37 +1,33 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using ObjectKind = FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind;
 
 namespace PropTalk.Core;
 
 /// <summary>
-/// Fait apparaître un objet ciblable en jeu (pas du décor) : un acteur de type
-/// EventNpc avec un modèle choisi et le flag "ciblable". Le rendu est activé
-/// seulement quand l'acteur est prêt à dessiner (sinon rien n'apparaît).
-/// Version instrumentée : logs détaillés à chaque étape pour diagnostic.
+/// Fait apparaître un objet ciblable en jeu : un acteur natif (BattleChara) avec un
+/// modèle choisi et le flag "ciblable". Recette calquée sur le NativeNpcSpawner
+/// d'UmbraSync (qui marche sur cette version de Dalamud) : le point clé est
+/// CharacterSetup.SetupBNpc(0) juste après la création, sinon le modèle ne se construit
+/// jamais (IsReadyToDraw reste false à l'infini) et rien n'apparaît.
+/// Différence : ici on ACTIVE le flag ciblable (UmbraSync le retire pour son décor).
 /// </summary>
 public unsafe class PropSpawner : IDisposable
 {
-    private sealed class Pending
-    {
-        public Guid Id;
-        public uint Index;
-        public int Frames;
-        public bool Drawn;
-    }
-
     private readonly IPluginLog log;
     private readonly IFramework framework;
+    private readonly IObjectTable objectTable;
     private readonly Dictionary<Guid, uint> spawned = new();
-    private readonly List<Pending> pendingDraw = new();
 
-    public PropSpawner(IPluginLog log, IFramework framework)
+    public PropSpawner(IPluginLog log, IFramework framework, IObjectTable objectTable)
     {
         this.log = log;
         this.framework = framework;
-        framework.Update += OnUpdate;
+        this.objectTable = objectTable;
     }
 
     public IReadOnlyDictionary<Guid, uint> Spawned => spawned;
@@ -44,51 +40,6 @@ public unsafe class PropSpawner : IDisposable
         return false;
     }
 
-    private void OnUpdate(IFramework _)
-    {
-        if (pendingDraw.Count == 0) return;
-        var com = ClientObjectManager.Instance();
-        if (com == null) return;
-
-        for (var i = pendingDraw.Count - 1; i >= 0; i--)
-        {
-            var p = pendingDraw[i];
-            var obj = com->GetObjectByIndex((ushort)p.Index);
-            if (obj == null)
-            {
-                log.Warning($"[PropTalk] L'objet index {p.Index} a disparu de la table avant d'être dessiné (frame {p.Frames}).");
-                pendingDraw.RemoveAt(i);
-                continue;
-            }
-
-            p.Frames++;
-            var ready = obj->IsReadyToDraw();
-
-            // Log périodique tant qu'on attend.
-            if (!ready && (p.Frames == 1 || p.Frames % 60 == 0))
-                log.Info($"[PropTalk] index {p.Index} : pas encore prêt à dessiner (frame {p.Frames}).");
-
-            if (ready)
-            {
-                obj->RenderFlags = 0;
-                obj->EnableDraw();
-                p.Drawn = true;
-                var pos = obj->Position;
-                var hasDraw = obj->DrawObject != null;
-                log.Info($"[PropTalk] RENDU ACTIVÉ index {p.Index} après {p.Frames} frames. pos=({pos.X:F1},{pos.Y:F1},{pos.Z:F1}) kind={obj->ObjectKind} targetable={(uint)obj->TargetableStatus} drawObject={(hasDraw ? "OK" : "NULL")}");
-                pendingDraw.RemoveAt(i);
-                continue;
-            }
-
-            // Abandon après ~5 s (300 frames) : on saura que le modèle ne se construit jamais.
-            if (p.Frames >= 300)
-            {
-                log.Warning($"[PropTalk] index {p.Index} : jamais prêt à dessiner après {p.Frames} frames — j'abandonne le rendu pour celui-ci.");
-                pendingDraw.RemoveAt(i);
-            }
-        }
-    }
-
     public void Spawn(PlacedProp prop)
     {
         if (spawned.ContainsKey(prop.Id)) return;
@@ -99,37 +50,88 @@ public unsafe class PropSpawner : IDisposable
             var com = ClientObjectManager.Instance();
             if (com == null) { log.Warning("[PropTalk] ClientObjectManager indisponible."); return; }
 
-            // 0xFFFFFFFF = le jeu choisit lui-même un slot libre (passer 0 forçait le slot
-            // 0, réservé/occupé — c'était probablement pourquoi rien n'apparaissait).
-            var index = com->CreateBattleCharacter(0xFFFFFFFF);
-            log.Info($"[PropTalk] CreateBattleCharacter a renvoyé index = {index}.");
-            if (index == 0xFFFFFFFF) { log.Warning("[PropTalk] CreateBattleCharacter a échoué (plus de slot libre ?)."); return; }
+            var index = com->CreateBattleCharacter();
+            if (index == 0xFFFFFFFF) { log.Warning("[PropTalk] CreateBattleCharacter a échoué (plus de slot libre)."); return; }
 
             var obj = com->GetObjectByIndex((ushort)index);
-            if (obj == null) { log.Warning($"[PropTalk] Objet {index} introuvable juste après création."); return; }
+            if (obj == null)
+            {
+                log.Warning($"[PropTalk] GetObjectByIndex null pour {index}, slot libéré.");
+                com->DeleteObjectByIndex((ushort)index, 0);
+                return;
+            }
 
-            obj->SetPosition(prop.PosX, prop.PosY, prop.PosZ);
-            obj->SetRotation(prop.Rotation);
-            obj->Scale = prop.Scale;
+            var bc = (BattleChara*)obj;
 
-            // Type "PNJ à qui on parle" (pour que le curseur puisse le cibler).
-            obj->ObjectKind = ObjectKind.EventNpc;
-            obj->TargetableStatus = (ObjectTargetableFlags)1;
-            obj->RenderFlags = 0;
+            // LE point clé : initialise l'acteur comme un PNJ de combat, sinon le modèle
+            // ne se construit jamais et l'objet reste invisible.
+            bc->Character.CharacterSetup.SetupBNpc(0);
 
-            // Modèle choisi.
-            var chara = (Character*)obj;
-            chara->ModelContainer.ModelCharaId = prop.ModelCharaId;
+            bc->Character.GameObject.ObjectKind = ObjectKind.Pc;
+            bc->Character.GameObject.SubKind = (byte)BattleNpcSubKind.Player;
 
-            var pos = obj->Position;
+            // On veut pouvoir le cibler (UmbraSync fait l'inverse pour son décor).
+            bc->Character.GameObject.TargetableStatus |= ObjectTargetableFlags.IsTargetable;
+
+            var localPlayer = objectTable.LocalPlayer;
+            if (localPlayer != null)
+            {
+                var player = (BattleChara*)localPlayer.Address;
+                bc->Character.HomeWorld = player->Character.HomeWorld;
+                bc->Character.CurrentWorld = player->Character.CurrentWorld;
+            }
+
+            bc->Character.GameObject.SetPosition(prop.PosX, prop.PosY, prop.PosZ);
+            bc->Character.GameObject.SetRotation(prop.Rotation);
+
+            // Modèle choisi (modèle "monstre"/objet).
+            bc->Character.ModelContainer.ModelCharaId = prop.ModelCharaId;
+
+            SetName(bc, string.IsNullOrWhiteSpace(prop.Name) ? "Objet" : prop.Name);
+
             spawned[prop.Id] = index;
-            pendingDraw.Add(new Pending { Id = prop.Id, Index = index, Frames = 0, Drawn = false });
-            log.Info($"[PropTalk] Objet '{prop.Name}' posé : index {index}, modèle {prop.ModelCharaId}, pos=({pos.X:F1},{pos.Y:F1},{pos.Z:F1}). En attente de rendu.");
+            log.Info($"[PropTalk] Objet '{prop.Name}' posé : index {index}, modèle {prop.ModelCharaId}, pos=({prop.PosX:F1},{prop.PosY:F1},{prop.PosZ:F1}). Attente du rendu.");
+
+            DrawWhenReady((ushort)index, bc, 0);
         }
         catch (Exception ex)
         {
             log.Error(ex, "[PropTalk] Échec du spawn.");
         }
+    }
+
+    // Attend que l'acteur soit prêt puis active son rendu. SetupBNpc rend ce feu vert
+    // atteignable (avant, il ne venait jamais).
+    private void DrawWhenReady(ushort objectIndex, BattleChara* bc, int attempt)
+    {
+        framework.RunOnTick(() =>
+        {
+            try
+            {
+                var com = ClientObjectManager.Instance();
+                if (com == null) return;
+                // L'acteur a pu être détruit entre deux ticks : ne touche au pointeur que
+                // s'il occupe toujours son index.
+                if (com->GetObjectByIndex(objectIndex) != (GameObject*)bc) return;
+
+                if (bc->Character.GameObject.IsReadyToDraw())
+                {
+                    bc->Character.GameObject.EnableDraw();
+                    var pos = bc->Character.GameObject.Position;
+                    var hasDraw = bc->Character.GameObject.DrawObject != null;
+                    log.Info($"[PropTalk] RENDU index {objectIndex} après {attempt} ticks. pos=({pos.X:F1},{pos.Y:F1},{pos.Z:F1}) drawObject={(hasDraw ? "OK" : "NULL")}");
+                }
+                else if (attempt >= 600)
+                {
+                    log.Warning($"[PropTalk] index {objectIndex} jamais prêt après {attempt} ticks — abandon.");
+                }
+                else
+                {
+                    DrawWhenReady(objectIndex, bc, attempt + 1);
+                }
+            }
+            catch (Exception ex) { log.Error(ex, "[PropTalk] DrawWhenReady a échoué."); }
+        });
     }
 
     public void Despawn(Guid id)
@@ -142,7 +144,6 @@ public unsafe class PropSpawner : IDisposable
         }
         catch (Exception ex) { log.Error(ex, "[PropTalk] Échec du despawn."); }
         spawned.Remove(id);
-        pendingDraw.RemoveAll(p => p.Id == id);
     }
 
     public void DespawnAll()
@@ -150,9 +151,17 @@ public unsafe class PropSpawner : IDisposable
         foreach (var id in new List<Guid>(spawned.Keys)) Despawn(id);
     }
 
+    private static void SetName(BattleChara* bc, string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+        var dst = bc->Character.GameObject.Name;
+        int len = Math.Min(bytes.Length, dst.Length - 1);
+        for (int i = 0; i < dst.Length; i++) dst[i] = 0;
+        for (int i = 0; i < len; i++) dst[i] = bytes[i];
+    }
+
     public void Dispose()
     {
-        framework.Update -= OnUpdate;
         DespawnAll();
     }
 }
