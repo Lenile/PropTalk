@@ -16,6 +16,11 @@ public unsafe class GizmoService
 {
     private const float AxisLength = 1.0f;   // longueur de l'axe, en unités de jeu
     private const float GrabPixels = 12f;    // tolérance de clic autour de l'axe (px écran)
+    private const float RingRadius = 1.3f;   // rayon de l'anneau de rotation (unités de jeu)
+    private const int RingSegments = 48;     // finesse de l'anneau
+    private const float RingGrabPixels = 8f; // tolérance de clic sur l'anneau (px écran)
+    private static readonly uint RingColor = 0xFF00FFFF;    // jaune (ABGR)
+    private static readonly uint RingColorHot = 0xFFFFFFFF; // blanc
 
     private static readonly Vector3[] Axes = { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ };
     // Couleurs ImGui (ABGR) : X rouge, Y vert, Z bleu.
@@ -32,6 +37,9 @@ public unsafe class GizmoService
     private int dragAxis = -1;       // -1 = pas de glisser
     private float dragStartS;        // paramètre le long de l'axe au début du glisser
     private Vector3 dragBasePos;     // position de l'objet au début du glisser
+    private bool rotating;           // glisser de rotation en cours
+    private float rotStartAngle;     // angle souris au début de la rotation
+    private float rotBaseRot;        // rotation de l'objet au début
 
     public GizmoService(IPluginLog log, IGameGui gameGui, Func<Guid, PlacedProp?> resolve, Action<PlacedProp> onChanged)
     {
@@ -48,13 +56,17 @@ public unsafe class GizmoService
     {
         activeId = activeId == id ? Guid.Empty : id;
         dragAxis = -1;
+        rotating = false;
     }
 
     public void Disable()
     {
         activeId = Guid.Empty;
         dragAxis = -1;
+        rotating = false;
     }
+
+    private bool Busy => dragAxis >= 0 || rotating;
 
     public void Draw()
     {
@@ -68,7 +80,7 @@ public unsafe class GizmoService
             var io = ImGui.GetIO();
 
             // Sortie du mode gizmo : clic droit ou Échap (quand on ne glisse pas).
-            if (dragAxis < 0 && (ImGui.IsMouseClicked(ImGuiMouseButton.Right) || ImGui.IsKeyDown(ImGuiKey.Escape)))
+            if (!Busy && (ImGui.IsMouseClicked(ImGuiMouseButton.Right) || ImGui.IsKeyDown(ImGuiKey.Escape)))
             {
                 Disable();
                 return;
@@ -84,9 +96,20 @@ public unsafe class GizmoService
             // Au-dessus d'une vraie fenêtre ImGui ? (ne pas viser à travers l'UI)
             var overWindow = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
 
-            // Axe survolé (uniquement si on ne glisse pas déjà et qu'on n'est pas sur l'UI).
+            // --- Projection de l'anneau de rotation (horizontal, autour de Y) ---
+            Span<Vector2> ringPts = stackalloc Vector2[RingSegments];
+            Span<bool> ringOk = stackalloc bool[RingSegments];
+            for (var i = 0; i < RingSegments; i++)
+            {
+                var theta = MathF.Tau * i / RingSegments;
+                var world = origin + Vector3.UnitX * (MathF.Cos(theta) * RingRadius) + Vector3.UnitZ * (MathF.Sin(theta) * RingRadius);
+                ringOk[i] = gameGui.WorldToScreen(world, out ringPts[i]);
+            }
+
+            // Axe de translation survolé (prioritaire sur l'anneau).
             var hoverAxis = -1;
-            if (dragAxis < 0 && !overWindow)
+            var hoverRing = false;
+            if (!Busy && !overWindow)
             {
                 var best = GrabPixels;
                 for (var a = 0; a < 3; a++)
@@ -95,12 +118,34 @@ public unsafe class GizmoService
                     var d = DistToSegment(mouse, originScr, tipScr);
                     if (d < best) { best = d; hoverAxis = a; }
                 }
+
+                if (hoverAxis < 0)
+                {
+                    var bestRing = RingGrabPixels;
+                    for (var i = 0; i < RingSegments; i++)
+                    {
+                        var j = (i + 1) % RingSegments;
+                        if (!ringOk[i] || !ringOk[j]) continue;
+                        var d = DistToSegment(mouse, ringPts[i], ringPts[j]);
+                        if (d < bestRing) { bestRing = d; hoverRing = true; }
+                    }
+                }
             }
 
-            // Bloquer la caméra du jeu dès qu'on survole une poignée ou qu'on glisse : il faut
-            // que WantCaptureMouse soit vrai AVANT le clic, sinon le jeu reçoit le clic (caméra).
-            if (hoverAxis >= 0 || dragAxis >= 0)
+            // Bloquer la caméra du jeu dès qu'on survole une poignée/anneau ou qu'on glisse :
+            // WantCaptureMouse doit être vrai AVANT le clic, sinon le jeu reçoit le clic (caméra).
+            if (hoverAxis >= 0 || hoverRing || Busy)
                 io.WantCaptureMouse = true;
+
+            // Dessin de l'anneau de rotation.
+            var ringHot = hoverRing || rotating;
+            var ringCol = ringHot ? RingColorHot : RingColor;
+            for (var i = 0; i < RingSegments; i++)
+            {
+                var j = (i + 1) % RingSegments;
+                if (!ringOk[i] || !ringOk[j]) continue;
+                dl.AddLine(ringPts[i], ringPts[j], ringCol, ringHot ? 3f : 2f);
+            }
 
             // Dessin des trois axes + poignées.
             for (var a = 0; a < 3; a++)
@@ -113,18 +158,24 @@ public unsafe class GizmoService
                 dl.AddText(tipScr + new Vector2(6, -6), col, Labels[a]);
             }
 
-            // Début du glisser.
-            if (dragAxis < 0 && hoverAxis >= 0 && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            // --- Début du glisser ---
+            if (!Busy && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
-                if (TryAxisParam(origin, Axes[hoverAxis], out var s0))
+                if (hoverAxis >= 0 && TryAxisParam(origin, Axes[hoverAxis], out var s0))
                 {
                     dragAxis = hoverAxis;
                     dragStartS = s0;
                     dragBasePos = origin;
                 }
+                else if (hoverRing && TryPlaneAngle(origin, out var a0))
+                {
+                    rotating = true;
+                    rotStartAngle = a0;
+                    rotBaseRot = prop.Rotation;
+                }
             }
 
-            // En cours de glisser.
+            // --- Translation en cours ---
             if (dragAxis >= 0)
             {
                 io.WantCaptureMouse = true;
@@ -139,7 +190,25 @@ public unsafe class GizmoService
                 }
                 else
                 {
-                    dragAxis = -1; // relâché
+                    dragAxis = -1;
+                }
+            }
+
+            // --- Rotation en cours (lacet autour de Y) ---
+            if (rotating)
+            {
+                io.WantCaptureMouse = true;
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                {
+                    if (TryPlaneAngle(origin, out var ang))
+                    {
+                        prop.Rotation = rotBaseRot + (ang - rotStartAngle);
+                        onChanged(prop);
+                    }
+                }
+                else
+                {
+                    rotating = false;
                 }
             }
         }
@@ -147,7 +216,30 @@ public unsafe class GizmoService
         {
             log.Error(ex, "[PropTalk] Gizmo a échoué.");
             dragAxis = -1;
+            rotating = false;
         }
+    }
+
+    // Angle (radians) de la souris autour de l'axe vertical, via l'intersection du rayon
+    // souris avec le plan horizontal passant par l'objet.
+    private bool TryPlaneAngle(Vector3 origin, out float angle)
+    {
+        angle = 0;
+        var cam = CameraManager.Instance();
+        if (cam == null || cam->CurrentCamera == null) return false;
+
+        var ray = cam->CurrentCamera->ScreenPointToRay(ImGui.GetMousePos());
+        Vector3 d = (Vector3)ray.Direction;
+        Vector3 p = (Vector3)ray.Origin;
+        if (MathF.Abs(d.Y) < 1e-4f) return false;            // rayon quasi horizontal : instable
+
+        var t = (origin.Y - p.Y) / d.Y;
+        if (t <= 0) return false;                            // le plan est derrière la caméra
+
+        var hit = p + d * t;
+        var dir = hit - origin;
+        angle = MathF.Atan2(dir.X, dir.Z);
+        return true;
     }
 
     // Paramètre s le long de la droite (base + s*axis) du point le plus proche du rayon souris.
