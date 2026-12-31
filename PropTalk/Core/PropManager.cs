@@ -31,7 +31,7 @@ public class PropManager : IDisposable
             RespawnForCurrentZone();
     }
 
-    private void OnTerritoryChanged(ushort territory)
+    private void OnTerritoryChanged(uint territory)
     {
         spawner.DespawnAll();
         RespawnForCurrentZone();
