@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -8,30 +7,52 @@ using FFXIVClientStructs.FFXIV.Client.Game.Object;
 namespace PropTalk.Core;
 
 /// <summary>
-/// ============================================================================
-///  ZONE À VALIDER EN PREMIER (code natif, susceptible de casser à la compil)
-/// ============================================================================
-/// Spawn d'un objet visible côté client, SANS dépendre de Brio/StageEnd.
-/// ClientObjectManager crée un acteur, on lui met un modèle (ModelCharaId)
-/// et on le place. Partie la plus sensible aux versions de FFXIVClientStructs.
+/// Fait apparaître un objet ciblable en jeu (pas du décor) : un acteur de type
+/// EventNpc avec un modèle choisi, un nom, et le flag "ciblable". Le rendu est
+/// activé seulement quand l'acteur est prêt à dessiner (sinon rien n'apparaît).
+/// L'interaction (parler) est ensuite gérée par PropTalk, pas par le serveur.
 /// </summary>
 public unsafe class PropSpawner : IDisposable
 {
     private readonly IPluginLog log;
+    private readonly IFramework framework;
     private readonly Dictionary<Guid, uint> spawned = new();
+    private readonly List<KeyValuePair<Guid, uint>> pendingDraw = new();
 
-    public PropSpawner(IPluginLog log) => this.log = log;
+    public PropSpawner(IPluginLog log, IFramework framework)
+    {
+        this.log = log;
+        this.framework = framework;
+        framework.Update += OnUpdate;
+    }
 
     public IReadOnlyDictionary<Guid, uint> Spawned => spawned;
 
     public bool TryGetPropId(uint objectIndex, out Guid id)
     {
         foreach (var kv in spawned)
-        {
             if (kv.Value == objectIndex) { id = kv.Key; return true; }
-        }
         id = Guid.Empty;
         return false;
+    }
+
+    private void OnUpdate(IFramework _)
+    {
+        if (pendingDraw.Count == 0) return;
+        var com = ClientObjectManager.Instance();
+        if (com == null) return;
+        for (var i = pendingDraw.Count - 1; i >= 0; i--)
+        {
+            var index = pendingDraw[i].Value;
+            var obj = com->GetObjectByIndex((ushort)index);
+            if (obj == null) { pendingDraw.RemoveAt(i); continue; }
+            if (obj->IsReadyToDraw())
+            {
+                obj->EnableDraw();
+                log.Info($"[PropTalk] rendu activé (index {index}).");
+                pendingDraw.RemoveAt(i);
+            }
+        }
     }
 
     public void Spawn(PlacedProp prop)
@@ -44,35 +65,32 @@ public unsafe class PropSpawner : IDisposable
             var com = ClientObjectManager.Instance();
             if (com == null) { log.Warning("[PropTalk] ClientObjectManager indisponible."); return; }
 
-            var index = com->CreateBattleCharacter();
-            if (index == 0xFFFFFFFF)
-            {
-                log.Warning("[PropTalk] CreateBattleCharacter a échoué (plus de slots ?).");
-                return;
-            }
+            var index = com->CreateBattleCharacter(0);
+            if (index == 0xFFFFFFFF) { log.Warning("[PropTalk] CreateBattleCharacter a échoué."); return; }
 
             var obj = com->GetObjectByIndex((ushort)index);
-            if (obj == null)
-            {
-                log.Warning($"[PropTalk] Objet {index} introuvable après création.");
-                return;
-            }
+            if (obj == null) { log.Warning($"[PropTalk] Objet {index} introuvable."); return; }
 
             obj->SetPosition(prop.PosX, prop.PosY, prop.PosZ);
             obj->SetRotation(prop.Rotation);
             obj->Scale = prop.Scale;
 
+            // Type "PNJ à qui on parle" + nom (pour que le curseur puisse le cibler).
+            obj->ObjectKind = ObjectKind.EventNpc;
+            obj->TargetableStatus = 1;
+            obj->CalculateAndSetName((ushort)index);
+
+            // Modèle choisi.
             var chara = (Character*)obj;
             chara->ModelContainer.ModelCharaId = prop.ModelCharaId;
 
-            obj->EnableDraw();
-
             spawned[prop.Id] = index;
-            log.Info($"[PropTalk] Objet '{prop.Name}' spawné (index {index}, modèle {prop.ModelCharaId}).");
+            pendingDraw.Add(new KeyValuePair<Guid, uint>(prop.Id, index));
+            log.Info($"[PropTalk] Objet '{prop.Name}' créé (index {index}, modèle {prop.ModelCharaId}), en attente de rendu.");
         }
         catch (Exception ex)
         {
-            log.Error(ex, "[PropTalk] Échec du spawn — c'est la partie à valider/ajuster.");
+            log.Error(ex, "[PropTalk] Échec du spawn.");
         }
     }
 
@@ -84,18 +102,19 @@ public unsafe class PropSpawner : IDisposable
             var com = ClientObjectManager.Instance();
             if (com != null) com->DeleteObjectByIndex((ushort)index, 0);
         }
-        catch (Exception ex)
-        {
-            log.Error(ex, "[PropTalk] Échec du despawn.");
-        }
+        catch (Exception ex) { log.Error(ex, "[PropTalk] Échec du despawn."); }
         spawned.Remove(id);
+        pendingDraw.RemoveAll(kv => kv.Key == id);
     }
 
     public void DespawnAll()
     {
-        foreach (var id in new List<Guid>(spawned.Keys))
-            Despawn(id);
+        foreach (var id in new List<Guid>(spawned.Keys)) Despawn(id);
     }
 
-    public void Dispose() => DespawnAll();
+    public void Dispose()
+    {
+        framework.Update -= OnUpdate;
+        DespawnAll();
+    }
 }

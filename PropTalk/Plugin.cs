@@ -17,6 +17,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
@@ -36,7 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
-        spawner = new PropSpawner(Log);
+        spawner = new PropSpawner(Log, Framework);
         manager = new PropManager(Configuration, spawner, ClientState, Log);
         bubble = new DialogueBubble(GameGui);
         interaction = new InteractionHandler(Configuration, spawner, ContextMenu, bubble.Open);
