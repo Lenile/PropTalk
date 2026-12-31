@@ -81,9 +81,12 @@ public unsafe class GizmoService
             var mouse = io.MousePos;
             var dl = ImGui.GetForegroundDrawList();
 
-            // Axe survolé (uniquement si on ne glisse pas déjà et qu'aucune fenêtre ne capte la souris).
+            // Au-dessus d'une vraie fenêtre ImGui ? (ne pas viser à travers l'UI)
+            var overWindow = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+
+            // Axe survolé (uniquement si on ne glisse pas déjà et qu'on n'est pas sur l'UI).
             var hoverAxis = -1;
-            if (dragAxis < 0 && !io.WantCaptureMouse)
+            if (dragAxis < 0 && !overWindow)
             {
                 var best = GrabPixels;
                 for (var a = 0; a < 3; a++)
@@ -93,6 +96,11 @@ public unsafe class GizmoService
                     if (d < best) { best = d; hoverAxis = a; }
                 }
             }
+
+            // Bloquer la caméra du jeu dès qu'on survole une poignée ou qu'on glisse : il faut
+            // que WantCaptureMouse soit vrai AVANT le clic, sinon le jeu reçoit le clic (caméra).
+            if (hoverAxis >= 0 || dragAxis >= 0)
+                io.WantCaptureMouse = true;
 
             // Dessin des trois axes + poignées.
             for (var a = 0; a < 3; a++)
