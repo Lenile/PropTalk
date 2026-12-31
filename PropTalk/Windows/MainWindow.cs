@@ -15,8 +15,9 @@ public class MainWindow : Window, IDisposable
     private readonly IClientState clientState;
     private readonly IObjectTable objectTable;
     private readonly Action<PlacedProp> openLibrary;
+    private readonly Action<PlacedProp> startPick;
 
-    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary)
+    public MainWindow(Configuration config, PropManager manager, DialogueBubble bubble, IClientState clientState, IObjectTable objectTable, Action<PlacedProp> openLibrary, Action<PlacedProp> startPick)
         : base("PropTalk — objets interactifs###proptalk-main")
     {
         this.config = config;
@@ -25,6 +26,7 @@ public class MainWindow : Window, IDisposable
         this.clientState = clientState;
         this.objectTable = objectTable;
         this.openLibrary = openLibrary;
+        this.startPick = startPick;
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(440, 320),
@@ -87,7 +89,9 @@ public class MainWindow : Window, IDisposable
             if (ImGui.InputText("Chemin .mdl", ref path, 260)) { prop.ModelPath = path; dirty = true; }
             if (ImGui.Button("Bibliothèque")) openLibrary(prop);
             ImGui.SameLine();
-            ImGui.TextDisabled("ou colle un chemin .mdl du jeu");
+            if (ImGui.Button("Pipette")) startPick(prop);
+            ImGui.SameLine();
+            ImGui.TextDisabled("ou colle un chemin .mdl");
         }
 
         var scale = prop.Scale;

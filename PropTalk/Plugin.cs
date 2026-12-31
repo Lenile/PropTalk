@@ -33,6 +33,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly AssetLibraryWindow assetLibrary;
     private readonly DialogueBubble bubble;
     private readonly NamePlateOverlay namePlates;
+    private readonly PickerService picker;
     private readonly PropSpawner spawner;
     private readonly BgPropSpawner bgSpawner;
     private readonly PropManager manager;
@@ -53,17 +54,23 @@ public sealed class Plugin : IDalamudPlugin
         interactHook = new InteractHook(GameInterop, spawner, manager.FindProp, bubble.Open, Log);
         ipc = new PropTalkIpc(PluginInterface, manager, Log);
 
-        assets = new AssetListService(Log, PluginInterface.GetPluginConfigDirectory());
-        assetLibrary = new AssetLibraryWindow(assets, (prop, path) =>
+        void ApplyModel(PlacedProp prop, string path)
         {
             prop.Kind = PropKind.BgObject;
             prop.ModelPath = path;
             Configuration.Save();
             manager.Refresh(prop);
-        });
+        }
+
+        picker = new PickerService(Log);
+
+        assets = new AssetListService(Log, PluginInterface.GetPluginConfigDirectory());
+        assetLibrary = new AssetLibraryWindow(assets, ApplyModel);
         windowSystem.AddWindow(assetLibrary);
 
-        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable, assetLibrary.OpenFor);
+        mainWindow = new MainWindow(Configuration, manager, bubble, ClientState, ObjectTable,
+            assetLibrary.OpenFor,
+            prop => picker.Start(path => ApplyModel(prop, path)));
         windowSystem.AddWindow(mainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -89,6 +96,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.Draw();
         namePlates.Draw();
         bubble.Draw();
+        picker.Draw();
     }
 
     public void Dispose()
