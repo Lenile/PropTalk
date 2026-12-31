@@ -6,7 +6,7 @@ using Dalamud.Plugin.Services;
 namespace PropTalk.Core;
 
 /// <summary>
-/// Ajoute l'entrée "Examiner" au menu clic droit quand on vise un de nos objets,
+/// Ajoute l'entrée "Lire la note" au menu clic droit quand on vise un de nos objets,
 /// et déclenche l'ouverture de la bulle de dialogue.
 /// </summary>
 public class InteractionHandler : IDisposable
@@ -33,6 +33,7 @@ public class InteractionHandler : IDisposable
         if (args.Target is not MenuTargetDefault target) return;
         if (target.TargetObject is null) return;
 
+        // ObjectIndex ici = index de la table d'objets (celui que le spawner mémorise à part).
         var objIndex = target.TargetObject.ObjectIndex;
         if (!spawner.TryGetPropId(objIndex, out var id)) return;
 
@@ -41,7 +42,7 @@ public class InteractionHandler : IDisposable
 
         args.AddMenuItem(new MenuItem
         {
-            Name = "Examiner",
+            Name = "Lire la note",
             PrefixChar = 'P',
             OnClicked = _ => openDialogue(prop),
         });

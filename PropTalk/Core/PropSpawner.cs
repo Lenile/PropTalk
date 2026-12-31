@@ -21,7 +21,10 @@ public unsafe class PropSpawner : IDisposable
     private readonly IPluginLog log;
     private readonly IFramework framework;
     private readonly IObjectTable objectTable;
+    // Guid -> index interne ClientObjectManager (sert à DeleteObjectByIndex).
     private readonly Dictionary<Guid, uint> spawned = new();
+    // Guid -> index dans la table d'objets du jeu (celui que donne le menu clic droit / le ciblage).
+    private readonly Dictionary<Guid, uint> tableIndexById = new();
 
     public PropSpawner(IPluginLog log, IFramework framework, IObjectTable objectTable)
     {
@@ -32,9 +35,10 @@ public unsafe class PropSpawner : IDisposable
 
     public IReadOnlyDictionary<Guid, uint> Spawned => spawned;
 
+    // objectIndex = index de la table d'objets (celui du menu clic droit).
     public bool TryGetPropId(uint objectIndex, out Guid id)
     {
-        foreach (var kv in spawned)
+        foreach (var kv in tableIndexById)
             if (kv.Value == objectIndex) { id = kv.Key; return true; }
         id = Guid.Empty;
         return false;
@@ -89,8 +93,13 @@ public unsafe class PropSpawner : IDisposable
 
             SetName(bc, string.IsNullOrWhiteSpace(prop.Name) ? "Objet" : prop.Name);
 
+            // Index de table (pour le ciblage / menu clic droit) : différent de l'index interne.
+            var handle = objectTable.CreateObjectReference((nint)bc);
+            var tableIndex = handle != null ? (uint)handle.ObjectIndex : index;
+
             spawned[prop.Id] = index;
-            log.Info($"[PropTalk] Objet '{prop.Name}' posé : index {index}, modèle {prop.ModelCharaId}, pos=({prop.PosX:F1},{prop.PosY:F1},{prop.PosZ:F1}). Attente du rendu.");
+            tableIndexById[prop.Id] = tableIndex;
+            log.Info($"[PropTalk] Objet '{prop.Name}' posé : index interne {index}, index table {tableIndex}, modèle {prop.ModelCharaId}, pos=({prop.PosX:F1},{prop.PosY:F1},{prop.PosZ:F1}). Attente du rendu.");
 
             DrawWhenReady((ushort)index, bc, 0);
         }
@@ -144,6 +153,7 @@ public unsafe class PropSpawner : IDisposable
         }
         catch (Exception ex) { log.Error(ex, "[PropTalk] Échec du despawn."); }
         spawned.Remove(id);
+        tableIndexById.Remove(id);
     }
 
     public void DespawnAll()
